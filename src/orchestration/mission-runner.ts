@@ -184,7 +184,12 @@ export async function runMission(missionId: string): Promise<void> {
   await store.addEvent(missionId, { type: "mission.started", message: "Mission execution started." });
   const commanderTask = mission.tasks.find((task) => task.agentId === "commander");
   const unfinishedSpecialists = mission.tasks.some((task) => task.agentId !== "commander" && task.status !== "completed");
-  await runDependencyPool(mission);
+  // Retry failed specialists when the durable mission job is retried.
+  for (const task of mission.tasks.filter(item => item.agentId !== "commander" && item.status === "failed")) {
+    await store.updateTask(missionId, task.id, { status: "queued", error: undefined, finishedAt: undefined });
+  }
+  const retryReadyMission = await store.getMission(missionId);
+  await runDependencyPool(retryReadyMission ?? mission);
   if (commanderTask && (commanderTask.status !== "completed" || unfinishedSpecialists)) await runCommander(missionId, mission.objective, commanderTask);
   const finished = await store.getMission(missionId);
   if (!finished) return;
