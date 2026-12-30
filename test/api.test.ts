@@ -4,6 +4,8 @@ import { buildApp } from "../src/app.js";
 import { store } from "../src/storage/memory-store.js";
 import { assessReport } from "../src/quality/assessor.js";
 import { buildPerformanceAnalytics } from "../src/analytics/performance.js";
+import { allocateAgents } from "../src/orchestration/allocator.js";
+import { AGENTS } from "../src/agents/registry.js";
 
 const app = await buildApp();
 after(async () => { await app.close(); });
@@ -32,8 +34,10 @@ test("mission creation validates input and includes commander", async () => {
   });
   assert.equal(created.statusCode, 201);
   const body = created.json();
-  assert.equal(body.mission.tasks.length, 15);
+  assert.ok(body.mission.tasks.length >= 4 && body.mission.tasks.length <= 7);
   assert.ok(body.mission.tasks.some((task: { agentId: string }) => task.agentId === "commander"));
+  assert.ok(body.mission.tasks.every((task: { assignmentReason?: string }) => Boolean(task.assignmentReason)));
+  assert.equal(body.allocation.mode, "auto");
 });
 
 test("execution is blocked when no provider is configured", async () => {
@@ -360,3 +364,21 @@ const id=pending.json().lessons[0].id,approved=await app.inject({method:"PATCH",
 assert.equal((await app.inject({method:"PATCH",url:"/api/lessons/"+id+"/review",payload:{decision:"rejected"}})).statusCode,404);
 });
 test("lesson API rejects invalid filters, agents and decisions",async()=>{assert.equal((await app.inject({method:"GET",url:"/api/lessons?agentId=unknown"})).statusCode,400);assert.equal((await app.inject({method:"GET",url:"/api/lessons?status=trusted"})).statusCode,400);assert.equal((await app.inject({method:"PATCH",url:"/api/lessons/not-a-uuid/review",payload:{decision:"approved"}})).statusCode,400);});
+
+test("smart allocator selects relevant experts and always includes Commander",()=>{
+ const agents=AGENTS.map(agent=>({...agent,status:"idle" as const}));
+ const result=allocateAgents("Build a secure backend API, implement authentication and test vulnerabilities.",agents,[],[],"auto");
+ assert.ok(result.agentIds.includes("commander"));assert.ok(result.agentIds.includes("developer"));assert.ok(result.agentIds.includes("security"));assert.ok(result.agentIds.includes("tester"));assert.ok(result.agentIds.length<=7);
+});
+test("smart allocator excludes disabled agents and provides a fallback team",()=>{
+ const agents=AGENTS.map(agent=>({...agent,status:(agent.id==="planner"?"disabled":"idle") as "idle"|"disabled"}));
+ const result=allocateAgents("Help me make progress on this broad objective without a specific domain.",agents,[],[],"auto");
+ assert.ok(!result.agentIds.includes("planner"));assert.ok(result.agentIds.includes("commander"));assert.ok(result.agentIds.length>=4);
+});
+test("mission creation supports explicit all and manual team selection",async()=>{
+ const all=await app.inject({method:"POST",url:"/api/missions",payload:{objective:"Create a full team mission for all specialists.",selectionMode:"all"}});
+ assert.equal(all.statusCode,201);assert.equal(all.json().mission.tasks.length,15);assert.equal(all.json().allocation.mode,"all");
+ const manual=await app.inject({method:"POST",url:"/api/missions",payload:{objective:"Use a manually selected engineering team.",selectionMode:"manual",agentIds:["developer","tester"]}});
+ assert.equal(manual.statusCode,201);assert.deepEqual(manual.json().mission.tasks.map((t:{agentId:string})=>t.agentId),["commander","developer","tester"]);
+ assert.equal((await app.inject({method:"POST",url:"/api/missions",payload:{objective:"Manual mode without a team list.",selectionMode:"manual"}})).statusCode,400);
+});

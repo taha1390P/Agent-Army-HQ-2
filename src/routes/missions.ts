@@ -3,47 +3,25 @@ import { z } from "zod";
 import { AGENTS } from "../agents/registry.js";
 import { getLlmProvider } from "../providers/llm.js";
 import { store } from "../storage/memory-store.js";
-
-const createSchema = z.object({
-  objective: z.string().trim().min(8).max(10_000),
-  agentIds: z.array(z.string()).min(1).max(15).optional()
-});
-
-export async function registerMissionRoutes(app: FastifyInstance): Promise<void> {
-  app.post("/api/missions", async (request, reply) => {
-    const parsed = createSchema.safeParse(request.body);
-    if (!parsed.success) return reply.code(400).send({ error: "Invalid mission payload", details: parsed.error.flatten() });
-    const requested = parsed.data.agentIds ?? AGENTS.map((agent) => agent.id);
-    const agentIds = requested.includes("commander") ? requested : [...requested, "commander"];
-    if (agentIds.length > 15) return reply.code(400).send({ error: "A mission can use at most 15 agents." });
-    const unknown = agentIds.filter((id) => !AGENTS.some((agent) => agent.id === id));
-    if (unknown.length) return reply.code(400).send({ error: "Unknown agent IDs", unknown });
-    const provider = getLlmProvider();
-    const mode = provider ? (process.env.LLM_PROVIDER === "mock" ? "mock" : "live") : "not_configured";
-    const mission = await store.createMission(parsed.data.objective, agentIds, mode);
-    return reply.code(201).send({ mission, canRun: Boolean(provider), message: provider ? "Mission queued. Start execution with POST /api/missions/:id/run." : "Mission saved, but no LLM provider is configured." });
-  });
-
-  app.get("/api/missions", async () => ({ missions: await store.listMissions() }));
-
-  app.get<{ Params: { id: string } }>("/api/missions/:id", async (request, reply) => {
-    const mission = await store.getMission(request.params.id);
-    if (!mission) return reply.code(404).send({ error: "Mission not found" });
-    return { mission, job: await store.getMissionJob(mission.id) };
-  });
-
-  app.get<{ Params: { id: string } }>("/api/missions/:id/events", async (request, reply) => {
-    const mission = await store.getMission(request.params.id);
-    if (!mission) return reply.code(404).send({ error: "Mission not found" });
-    return { missionId: mission.id, events: await store.listEvents(mission.id) };
-  });
-
-  app.post<{ Params: { id: string } }>("/api/missions/:id/run", async (request, reply) => {
-    const mission = await store.getMission(request.params.id);
-    if (!mission) return reply.code(404).send({ error: "Mission not found" });
-    if (mission.status === "running") return reply.code(409).send({ error: "Mission is already running" });
-    if (!getLlmProvider()) return reply.code(503).send({ error: "LLM provider not configured", required: ["LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL"] });
-    await store.enqueueMissionJob(mission.id);
-    return reply.code(202).send({ missionId: mission.id, status: "queued", message: "Mission added to the background worker queue." });
-  });
+import { allocateAgents } from "../orchestration/allocator.js";
+const createSchema=z.object({objective:z.string().trim().min(8).max(10_000),agentIds:z.array(z.string()).min(1).max(15).optional(),selectionMode:z.enum(["auto","all","manual"]).optional()});
+export async function registerMissionRoutes(app:FastifyInstance):Promise<void>{
+ app.post("/api/missions",async(request,reply)=>{
+  const parsed=createSchema.safeParse(request.body);
+  if(!parsed.success)return reply.code(400).send({error:"Invalid mission payload",details:parsed.error.flatten()});
+  const mode=parsed.data.selectionMode??(parsed.data.agentIds?"manual":"auto");
+  if(mode==="manual"&&!parsed.data.agentIds)return reply.code(400).send({error:"agentIds are required for manual selection."});
+  const requested=parsed.data.agentIds??[],unknown=requested.filter(id=>!AGENTS.some(a=>a.id===id));
+  if(unknown.length)return reply.code(400).send({error:"Unknown agent IDs",unknown});
+  const [agents,missions,reviews]=await Promise.all([store.listAgents(),store.listMissions(),store.listQualityReviews()]);
+  const allocation=allocateAgents(parsed.data.objective,agents,missions,reviews,mode,requested);
+  const provider=getLlmProvider(),executionMode=provider?(process.env.LLM_PROVIDER==="mock"?"mock":"live"):"not_configured";
+  const mission=await store.createMission(parsed.data.objective,allocation.agentIds,executionMode,allocation.assignments);
+  await store.addEvent(mission.id,{type:"mission.created",message:"Smart allocation ("+mode+") selected: "+allocation.agentIds.join(", ")+"."});
+  return reply.code(201).send({mission,canRun:Boolean(provider),allocation:{mode:allocation.mode,selected:allocation.agentIds.map(id=>({agentId:id,...allocation.assignments[id]})),candidates:allocation.candidates},message:provider?"Mission queued with an explainable agent allocation. Start execution with POST /api/missions/:id/run.":"Mission saved, but no LLM provider is configured."});
+ });
+ app.get("/api/missions",async()=>({missions:await store.listMissions()}));
+ app.get<{Params:{id:string}}>("/api/missions/:id",async(request,reply)=>{const mission=await store.getMission(request.params.id);if(!mission)return reply.code(404).send({error:"Mission not found"});return{mission,job:await store.getMissionJob(mission.id)};});
+ app.get<{Params:{id:string}}>("/api/missions/:id/events",async(request,reply)=>{const mission=await store.getMission(request.params.id);if(!mission)return reply.code(404).send({error:"Mission not found"});return{missionId:mission.id,events:await store.listEvents(mission.id)};});
+ app.post<{Params:{id:string}}>("/api/missions/:id/run",async(request,reply)=>{const mission=await store.getMission(request.params.id);if(!mission)return reply.code(404).send({error:"Mission not found"});if(mission.status==="running")return reply.code(409).send({error:"Mission is already running"});if(!getLlmProvider())return reply.code(503).send({error:"LLM provider not configured",required:["LLM_PROVIDER","LLM_API_KEY","LLM_MODEL"]});await store.enqueueMissionJob(mission.id);return reply.code(202).send({missionId:mission.id,status:"queued",message:"Mission added to the background worker queue."});});
 }

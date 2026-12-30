@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 
 type MissionRow = { id:string; objective:string; status:Mission["status"]; created_at:Date|string; updated_at:Date|string; summary:string|null; error:string|null; execution_mode:Mission["executionMode"] };
-type TaskRow = { id:string; agent_id:string; title:string; status:MissionTask["status"]; output:string|null; error:string|null; started_at:Date|string|null; finished_at:Date|string|null };
+type TaskRow = { id:string; agent_id:string; title:string; status:MissionTask["status"]; output:string|null; error:string|null; started_at:Date|string|null; finished_at:Date|string|null; assignment_score:number|null; assignment_reason:string|null };
 const iso=(value:Date|string|null|undefined)=>value?new Date(value).toISOString():undefined;
 
 class PostgresStore {
@@ -28,14 +28,14 @@ class PostgresStore {
     return AGENTS.map(agent=>({...agent,status:(rows.find(row=>row.agent_id===agent.id)?.status??"idle") as AgentRecord["status"]}));
   }
   async setAgentStatus(id:string,status:AgentRecord["status"]):Promise<void>{await this.pool.query("INSERT INTO agent_runtime(agent_id,status,updated_at) VALUES($1,$2,now()) ON CONFLICT(agent_id) DO UPDATE SET status=EXCLUDED.status,updated_at=now()",[id,status]);}
-  async createMission(objective:string,agentIds:string[],executionMode:Mission["executionMode"]):Promise<Mission>{
+  async createMission(objective:string,agentIds:string[],executionMode:Mission["executionMode"],assignments:Record<string,AgentAssignment>={}):Promise<Mission>{
     const client=await this.pool.connect();const now=new Date().toISOString();
-    const mission:Mission={id:randomUUID(),objective,status:"queued",createdAt:now,updatedAt:now,tasks:agentIds.map(agentId=>({id:randomUUID(),agentId,title:AGENTS.find(a=>a.id===agentId)?.title??agentId,status:"queued"})),executionMode};
-    try{await client.query("BEGIN");await client.query("INSERT INTO missions(id,objective,status,created_at,updated_at,execution_mode) VALUES($1,$2,$3,$4,$5,$6)",[mission.id,objective,mission.status,now,now,executionMode]);for(const task of mission.tasks)await client.query("INSERT INTO mission_tasks(id,mission_id,agent_id,title,status) VALUES($1,$2,$3,$4,$5)",[task.id,mission.id,task.agentId,task.title,task.status]);await client.query("INSERT INTO mission_events(id,mission_id,type,message,created_at) VALUES($1,$2,$3,$4,$5)",[randomUUID(),mission.id,"mission.created","Mission created and queued.",now]);await client.query("COMMIT");return mission;}catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+    const mission:Mission={id:randomUUID(),objective,status:"queued",createdAt:now,updatedAt:now,tasks:agentIds.map(agentId=>({id:randomUUID(),agentId,title:AGENTS.find(a=>a.id===agentId)?.title??agentId,status:"queued",...(assignments[agentId]?.score!==undefined?{assignmentScore:assignments[agentId].score}:{}),...(assignments[agentId]?.reason?{assignmentReason:assignments[agentId].reason}:{})})),executionMode};
+    try{await client.query("BEGIN");await client.query("INSERT INTO missions(id,objective,status,created_at,updated_at,execution_mode) VALUES($1,$2,$3,$4,$5,$6)",[mission.id,objective,mission.status,now,now,executionMode]);for(const task of mission.tasks)await client.query("INSERT INTO mission_tasks(id,mission_id,agent_id,title,status,assignment_score,assignment_reason) VALUES($1,$2,$3,$4,$5,$6,$7)",[task.id,mission.id,task.agentId,task.title,task.status,task.assignmentScore??null,task.assignmentReason??null]);await client.query("INSERT INTO mission_events(id,mission_id,type,message,created_at) VALUES($1,$2,$3,$4,$5)",[randomUUID(),mission.id,"mission.created","Mission created and queued.",now]);await client.query("COMMIT");return mission;}catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
   }
   private async hydrate(row:MissionRow):Promise<Mission>{
-    const {rows}=await this.pool.query<TaskRow>("SELECT id,agent_id,title,status,output,error,started_at,finished_at FROM mission_tasks WHERE mission_id=$1 ORDER BY title",[row.id]);
-    return {id:row.id,objective:row.objective,status:row.status,createdAt:iso(row.created_at)!,updatedAt:iso(row.updated_at)!,...(row.summary!==null?{summary:row.summary}:{}),...(row.error!==null?{error:row.error}:{}),executionMode:row.execution_mode,tasks:rows.map(t=>({id:t.id,agentId:t.agent_id,title:t.title,status:t.status,...(t.output!==null?{output:t.output}:{}),...(t.error!==null?{error:t.error}:{}),...(iso(t.started_at)?{startedAt:iso(t.started_at)!}:{}),...(iso(t.finished_at)?{finishedAt:iso(t.finished_at)!}:{})}))};
+    const {rows}=await this.pool.query<TaskRow>("SELECT id,agent_id,title,status,output,error,started_at,finished_at,assignment_score,assignment_reason FROM mission_tasks WHERE mission_id=$1 ORDER BY title",[row.id]);
+    return {id:row.id,objective:row.objective,status:row.status,createdAt:iso(row.created_at)!,updatedAt:iso(row.updated_at)!,...(row.summary!==null?{summary:row.summary}:{}),...(row.error!==null?{error:row.error}:{}),executionMode:row.execution_mode,tasks:rows.map(t=>({id:t.id,agentId:t.agent_id,title:t.title,status:t.status,...(t.output!==null?{output:t.output}:{}),...(t.error!==null?{error:t.error}:{}),...(iso(t.started_at)?{startedAt:iso(t.started_at)!}:{}),...(iso(t.finished_at)?{finishedAt:iso(t.finished_at)!}:{}),...(t.assignment_score!==null?{assignmentScore:Number(t.assignment_score)}:{}),...(t.assignment_reason?{assignmentReason:t.assignment_reason}:{})}))};
   }
   async addEvent(missionId:string,event:Omit<MissionEvent,"id"|"missionId"|"createdAt">):Promise<void>{
     await this.pool.query("INSERT INTO mission_events(id,mission_id,type,message,agent_id,task_id) VALUES($1,$2,$3,$4,$5,$6)",[randomUUID(),missionId,event.type,event.message,event.agentId??null,event.taskId??null]);

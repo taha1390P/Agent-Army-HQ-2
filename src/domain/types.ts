@@ -24,7 +24,11 @@ export interface MissionTask {
   error?: string;
   startedAt?: string;
   finishedAt?: string;
+  assignmentScore?: number;
+  assignmentReason?: string;
 }
+
+export interface AgentAssignment { score?: number; reason: string; }
 
 export interface Mission {
   id: string;

@@ -129,3 +129,8 @@ The tool registry declares web research, image generation, video generation, wor
 - Specialist agents automatically send a handoff message to Commander when they complete a mission task. Commander reads those messages during executive synthesis.
 - Messages are persisted in memory for development and PostgreSQL through migration `007_agent_messages.sql`.
 - This stage adds the collaboration transport and mission handoffs; free-form autonomous agent-to-agent dialogue and dynamic delegation policies remain a later capability, not something to claim as already active.
+
+
+## Stage 18: Explainable smart agent allocation
+
+Missions default to `selectionMode: "auto"` when no `agentIds` are supplied. The deterministic allocator matches the objective against specialist capability profiles, adjusts ranking with historical performance (confidence-weighted) and current runtime availability, and selects up to six specialists plus Commander. Each selected task stores an assignment score/reason. Use `selectionMode: "all"` to include all 15 roles or `selectionMode: "manual"` with `agentIds` to choose a fixed team. Run migration `010_smart_agent_allocation` before deploying this version. Allocation is explainable heuristic routing, not autonomous LLM planning.

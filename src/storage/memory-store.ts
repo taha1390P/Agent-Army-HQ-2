@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 
 class MemoryStore {
@@ -20,10 +20,10 @@ class MemoryStore {
     const agent = this.agents.get(id);
     if (agent) this.agents.set(id, { ...agent, status });
   }
-  async createMission(objective: string, agentIds: string[], executionMode: Mission["executionMode"]): Promise<Mission> {
+  async createMission(objective: string, agentIds: string[], executionMode: Mission["executionMode"], assignments: Record<string, AgentAssignment> = {}): Promise<Mission> {
     const now = new Date().toISOString();
     const tasks: MissionTask[] = agentIds.map((agentId) => ({
-      id: randomUUID(), agentId, title: this.agents.get(agentId)?.title ?? agentId, status: "queued"
+      id: randomUUID(), agentId, title: this.agents.get(agentId)?.title ?? agentId, status: "queued", ...(assignments[agentId]?.score !== undefined ? { assignmentScore: assignments[agentId].score } : {}), ...(assignments[agentId]?.reason ? { assignmentReason: assignments[agentId].reason } : {})
     }));
     const mission: Mission = { id: randomUUID(), objective, status: "queued", createdAt: now, updatedAt: now, tasks, executionMode };
     this.missions.set(mission.id, mission);
