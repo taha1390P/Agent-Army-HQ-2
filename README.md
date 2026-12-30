@@ -118,3 +118,14 @@ The tool registry declares web research, image generation, video generation, wor
 - `GET /api/videos/status` reports provider readiness. `POST /api/videos/generate` requires an approved `video-generation` approval whose payload summary exactly matches the prompt. Approval is consumed before generation to prevent duplicate charges.
 - Prompts are limited to 1,800 characters, generation has a three-minute timeout, and output URLs must use HTTPS Replicate delivery hosts.
 - To let the `media-director` agent generate a video during a mission, create and approve a `video-generation` approval whose prompt exactly matches the mission objective, with `requestedByAgentId: "media-director"`, then run a mission containing that agent.\n- Tests validate approval and request handling without making paid external calls.
+
+
+## Stage 12 — Agent Communication & Collaboration
+
+- Persistent mailbox for direct messages, questions, task handoffs, peer reviews, responses, and broadcasts.
+- `POST /api/messages` sends a message; `kind: "broadcast"` fans it out to all other registered agents.
+- `GET /api/agents/:agentId/messages?direction=inbox|sent|all` reads an agent mailbox. Optional `missionId` and `limit` filters are supported.
+- `PATCH /api/messages/:id` marks a message `read` or `resolved`.
+- Specialist agents automatically send a handoff message to Commander when they complete a mission task. Commander reads those messages during executive synthesis.
+- Messages are persisted in memory for development and PostgreSQL through migration `007_agent_messages.sql`.
+- This stage adds the collaboration transport and mission handoffs; free-form autonomous agent-to-agent dialogue and dynamic delegation policies remain a later capability, not something to claim as already active.
