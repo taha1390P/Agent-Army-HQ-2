@@ -85,3 +85,26 @@ export interface SaveMemoryInput {
   content: string;
   importance?: number;
 }
+
+
+export type ToolRisk = "low" | "medium" | "high" | "critical";
+export type ToolApprovalStatus = "pending" | "approved" | "rejected" | "expired";
+export interface ToolApproval {
+  id: string;
+  toolId: string;
+  requestedByAgentId: string;
+  title: string;
+  payloadSummary: string;
+  risk: ToolRisk;
+  status: ToolApprovalStatus;
+  decisionNote?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface CreateToolApprovalInput {
+  toolId: string;
+  requestedByAgentId: string;
+  title: string;
+  payloadSummary: string;
+  risk: ToolRisk;
+}
