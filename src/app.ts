@@ -11,6 +11,7 @@ import { registerImageRoutes } from "./routes/images.js";
 import { registerVideoRoutes } from "./routes/videos.js";
 import { registerCollaborationRoutes } from "./routes/collaboration.js";
 import { registerQualityRoutes } from "./routes/quality.js";
+import { registerAnalyticsRoutes } from "./routes/analytics.js";
 import { getProviderStatus, testProviderConnection } from "./providers/llm.js";
 import { store } from "./storage/memory-store.js";
 
@@ -55,6 +56,7 @@ export async function buildApp() {
     await registerVideoRoutes(instance);
     await registerCollaborationRoutes(instance);
     await registerQualityRoutes(instance);
+    await registerAnalyticsRoutes(instance);
   });
   app.setErrorHandler((error, _request, reply) => {
     app.log.error(error);
