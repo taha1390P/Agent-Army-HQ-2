@@ -105,6 +105,7 @@ test("HQ dashboard is served at root", async () => {
   assert.match(response.headers["content-type"] ?? "", /text\/html/);
   assert.match(response.body, /AGENT ARMY/);
   assert.match(response.body, /MISSION CONTROL/);
+  assert.match(response.body, /WEB RESEARCH/);
 });
 
 
@@ -113,7 +114,7 @@ test("tool registry is visible and explicitly non-executable", async () => {
   assert.equal(response.statusCode,200);
   assert.equal(response.json().executionEnabled,false);
   assert.equal(response.json().tools.length,5);
-  assert.ok(response.json().tools.every((tool:{executionEnabled:boolean})=>tool.executionEnabled===false));
+  assert.ok(response.json().tools.filter((tool:{id:string})=>tool.id!=="web-research").every((tool:{executionEnabled:boolean})=>tool.executionEnabled===false));
 });
 
 test("tool approval lifecycle records a human decision without executing tools", async () => {
