@@ -78,3 +78,12 @@ The tool registry declares web research, image generation, video generation, wor
 - Approval decisions are audit records only; they do not execute external actions.
 - PostgreSQL stores approvals in `tool_approvals`; the in-memory adapter supports local tests.
 - No shell, browser, account, billing, or external write action is enabled by this stage.
+
+
+## Stage 8 — Live LLM provider diagnostics
+
+- `GET /api/system/provider` reports whether a provider is configured, its safe model/base URL metadata, and whether a key is present. It never returns the secret.
+- `POST /api/system/provider/test` sends a minimal connection-check prompt to the configured provider and reports the result and latency.
+- Provider errors are returned as sanitized guidance; raw upstream response bodies are not exposed by this diagnostic endpoint.
+- Configure `LLM_PROVIDER=openai-compatible`, `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` as server environment variables. Do not commit credentials or paste them into source files.
+- The mock provider can test the wiring, but it is not a real model connection.
