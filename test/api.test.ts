@@ -106,3 +106,35 @@ test("HQ dashboard is served at root", async () => {
   assert.match(response.body, /AGENT ARMY/);
   assert.match(response.body, /MISSION CONTROL/);
 });
+
+
+test("tool registry is visible and explicitly non-executable", async () => {
+  const response = await app.inject({ method:"GET", url:"/api/tools" });
+  assert.equal(response.statusCode,200);
+  assert.equal(response.json().executionEnabled,false);
+  assert.equal(response.json().tools.length,5);
+  assert.ok(response.json().tools.every((tool:{executionEnabled:boolean})=>tool.executionEnabled===false));
+});
+
+test("tool approval lifecycle records a human decision without executing tools", async () => {
+  const created = await app.inject({ method:"POST", url:"/api/approvals", payload:{
+    toolId:"web-research", requestedByAgentId:"researcher", title:"Research market options",
+    payloadSummary:"Search public sources and prepare a cited comparison."
+  }});
+  assert.equal(created.statusCode,201);
+  assert.equal(created.json().approval.status,"pending");
+  const id=created.json().approval.id;
+  const decided=await app.inject({ method:"PATCH", url:"/api/approvals/"+id, payload:{decision:"approved",note:"Approved for scoped public research."} });
+  assert.equal(decided.statusCode,200);
+  assert.equal(decided.json().approval.status,"approved");
+  assert.match(decided.json().message,/does not execute/);
+  const duplicate=await app.inject({ method:"PATCH", url:"/api/approvals/"+id, payload:{decision:"rejected"} });
+  assert.equal(duplicate.statusCode,404);
+});
+
+test("tool approvals reject unknown tools and agents", async () => {
+  const unknownTool=await app.inject({method:"POST",url:"/api/approvals",payload:{toolId:"shell-root",requestedByAgentId:"researcher",title:"Run command",payloadSummary:"Execute arbitrary shell commands."}});
+  assert.equal(unknownTool.statusCode,400);
+  const unknownAgent=await app.inject({method:"POST",url:"/api/approvals",payload:{toolId:"web-research",requestedByAgentId:"ghost",title:"Research sources",payloadSummary:"Search public sources for information."}});
+  assert.equal(unknownAgent.statusCode,400);
+});
