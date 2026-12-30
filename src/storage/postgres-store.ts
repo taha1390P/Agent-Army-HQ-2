@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import type { AgentRecord, Mission, MissionEvent, MissionJob, MissionTask } from "../domain/types.js";
+import type { AgentMemory, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, SaveMemoryInput } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 
 type MissionRow = { id:string; objective:string; status:Mission["status"]; created_at:Date|string; updated_at:Date|string; summary:string|null; error:string|null; execution_mode:Mission["executionMode"] };
@@ -88,6 +88,18 @@ class PostgresStore {
   }
   async failMissionJob(jobId:string,workerId:string,error:string):Promise<void>{
     await this.pool.query("UPDATE mission_jobs SET status=CASE WHEN attempts>=max_attempts THEN 'failed' ELSE 'queued' END,available_at=now()+(LEAST(60,attempts*5)::text || ' seconds')::interval,locked_at=NULL,locked_by=NULL,last_error=$3,updated_at=now() WHERE id=$1 AND status='running' AND locked_by=$2",[jobId,workerId,error.slice(0,4000)]);
+  }
+
+  async saveMemory(input:SaveMemoryInput):Promise<AgentMemory>{
+    const {rows}=await this.pool.query("INSERT INTO agent_memories(id,scope,scope_id,memory_key,content,importance) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(scope,scope_id,memory_key) DO UPDATE SET content=EXCLUDED.content,importance=EXCLUDED.importance,updated_at=now() RETURNING *",[randomUUID(),input.scope,input.scopeId,input.key,input.content,input.importance??3]);
+    return this.mapMemory(rows[0]);
+  }
+  private mapMemory(row:any):AgentMemory{
+    return {id:row.id,scope:row.scope,scopeId:row.scope_id,key:row.memory_key,content:row.content,importance:row.importance,createdAt:iso(row.created_at)!,updatedAt:iso(row.updated_at)!};
+  }
+  async listMemories(scope?:AgentMemory["scope"],scopeId?:string,limit=50):Promise<AgentMemory[]>{
+    const {rows}=await this.pool.query("SELECT * FROM agent_memories WHERE ($1::text IS NULL OR scope=$1) AND ($2::text IS NULL OR scope_id=$2) ORDER BY importance DESC,updated_at DESC LIMIT $3",[scope??null,scopeId??null,Math.min(100,Math.max(1,limit))]);
+    return rows.map(row=>this.mapMemory(row));
   }
   async close():Promise<void>{await this.pool.end();}
 }
