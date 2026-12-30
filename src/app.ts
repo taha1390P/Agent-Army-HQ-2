@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { env, hasLiveProvider, isMockProvider } from "./config/env.js";
 import { registerAgentRoutes } from "./routes/agents.js";
 import { registerMissionRoutes } from "./routes/missions.js";
+import { registerMemoryRoutes } from "./routes/memory.js";
 import { store } from "./storage/memory-store.js";
 
 export async function buildApp() {
@@ -25,6 +26,7 @@ export async function buildApp() {
   app.register(async (instance) => {
     await registerAgentRoutes(instance);
     await registerMissionRoutes(instance);
+    await registerMemoryRoutes(instance);
   });
   app.setErrorHandler((error, _request, reply) => {
     app.log.error(error);
