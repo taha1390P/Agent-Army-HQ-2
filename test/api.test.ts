@@ -2,6 +2,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { buildApp } from "../src/app.js";
 import { store } from "../src/storage/memory-store.js";
+import { assessReport } from "../src/quality/assessor.js";
 
 const app = await buildApp();
 after(async () => { await app.close(); });
@@ -289,4 +290,28 @@ test("agent messages reject unknown agents and self-messaging", async () => {
     payload: { senderAgentId: "commander", recipientAgentId: "commander", kind: "question", subject: "Self message", content: "This should be rejected." }
   });
   assert.equal(self.statusCode, 400);
+});
+
+test("quality assessor flags empty and placeholder reports", () => {
+  const empty = assessReport("   ");
+  assert.equal(empty.verdict, "fail");
+  assert.ok(empty.flags.includes("empty_report"));
+  const placeholder = assessReport("This report contains enough words to evaluate the quality of this output. ".repeat(5) + "TODO");
+  assert.ok(placeholder.flags.includes("placeholder_text"));
+  assert.ok(placeholder.score < 100);
+});
+
+test("quality review API evaluates completed mission reports and lists persisted reviews", async () => {
+  const mission = await store.createMission("Validate report quality review flow end to end.", ["writer", "commander"], "mock");
+  const task = mission.tasks.find(item => item.agentId === "writer");
+  assert.ok(task);
+  await store.updateTask(mission.id, task!.id, { status: "completed", output: "This is a sufficiently detailed specialist report. It explains the assumptions, limitations, and next steps for the mission. The analysis is structured and provides useful details for the commander to evaluate." });
+  const reviewed = await app.inject({ method: "POST", url: `/api/quality/review/${mission.id}` });
+  assert.equal(reviewed.statusCode, 201);
+  assert.equal(reviewed.json().reviewed, 1);
+  assert.ok(reviewed.json().reviews[0].score >= 0);
+  const listed = await app.inject({ method: "GET", url: `/api/quality/reviews?missionId=${mission.id}` });
+  assert.equal(listed.statusCode, 200);
+  assert.equal(listed.json().reviews.length, 1);
+  assert.equal(listed.json().reviews[0].agentId, "writer");
 });
