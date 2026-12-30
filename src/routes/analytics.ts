@@ -9,6 +9,7 @@ import { buildStrategyReview } from "../analytics/strategy-advisor.js";
 import { compareMissionStrategies } from "../analytics/strategy-experiments.js";
 import { analyzeStrategyExperiment } from "../analytics/strategy-experiment-analysis.js";
 import { buildAgentIntelligence } from "../analytics/agent-intelligence.js";
+import { buildAgentDevelopment } from "../analytics/agent-development.js";
 
 export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<void> {
 
@@ -117,6 +118,15 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
     const [mission, history, reviews] = await Promise.all([store.getMission(request.params.missionId), store.listMissions(), store.listQualityReviews()]);
     if (!mission) return reply.code(404).send({error:"Mission not found."});
     return buildStrategyReview(mission, history, reviews);
+  });
+
+  app.get("/api/agent-development",async(request,reply)=>{
+    const query=request.query as {agentId?:string};
+    if(query.agentId&&!/^[a-z0-9-]{2,64}$/.test(query.agentId))return reply.code(400).send({error:"Invalid agentId."});
+    const [missions,reviews,lessons]=await Promise.all([store.listMissions(),store.listQualityReviews(),store.listAgentLessons()]);
+    const result=buildAgentDevelopment(missions,reviews,lessons,query.agentId);
+    if(query.agentId&&!result.agents.length)return reply.code(404).send({error:"Agent not found."});
+    return result;
   });
 
   app.get("/api/agent-intelligence",async(request)=>{

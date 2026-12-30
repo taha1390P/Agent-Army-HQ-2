@@ -6,6 +6,7 @@ import { assessReport } from "../src/quality/assessor.js";
 import { buildPerformanceAnalytics } from "../src/analytics/performance.js";
 import { buildAgentReputation } from "../src/analytics/reputation.js";
 import { buildAgentIntelligence } from "../src/analytics/agent-intelligence.js";
+import { buildAgentDevelopment } from "../src/analytics/agent-development.js";
 import { buildAgentSpecialization } from "../src/analytics/specialization.js";
 import { buildKnowledgeGraph } from "../src/analytics/knowledge-graph.js";
 import { retrieveKnowledge } from "../src/analytics/semantic-retrieval.js";
@@ -697,4 +698,40 @@ test("agent intelligence endpoint exposes all specialists and bounded policy", a
   assert.equal(response.statusCode,200);
   assert.equal(response.json().agents.length,14);
   assert.equal(response.json().policy.maximumAdjustment,6);
+});
+
+test("agent development asks for evidence before labeling an untested skill as weak", () => {
+  const result=buildAgentDevelopment([],[]);
+  const developer=result.agents.find((x:any)=>x.agentId==="developer");
+  assert.ok(developer);
+  assert.ok(developer.skills.every((x:any)=>x.action==="collect_evidence"));
+  assert.equal(result.mode,"recommendation_only");
+  assert.equal(result.policy.automaticTraining,false);
+});
+
+test("agent development recommends targeted practice when task and QA evidence show a skill gap", () => {
+  const tasks:any[]=[];
+  const reviews:any[]=[];
+  for(let i=0;i<3;i++){
+    tasks.push({id:"debug-"+i,agentId:"developer",title:"Debug bug and fix error",status:i===2?"failed":"completed",taskBrief:"Debug bug in TypeScript backend and fix error"});
+    reviews.push({id:"qa-debug-"+i,missionId:"dev-mission",taskId:"debug-"+i,agentId:"developer",score:25+i*5,verdict:"fail",flags:["low_quality"],summary:"Needs improvement",createdAt:new Date(Date.UTC(2026,1,3-i)).toISOString()});
+  }
+  const mission:any={id:"dev-mission",objective:"Fix backend bug",status:"completed",createdAt:"2026-02-01T00:00:00.000Z",updatedAt:"2026-02-01T00:00:00.000Z",tasks,executionMode:"mock"};
+  const result=buildAgentDevelopment([mission],reviews);
+  const developer=result.agents.find((x:any)=>x.agentId==="developer");
+  const debugging=developer.skills.find((x:any)=>x.skillId==="debugging");
+  assert.equal(debugging.action,"targeted_practice");
+  assert.equal(debugging.priority,"high");
+  assert.ok(debugging.validationCriteria.length>=3);
+});
+
+test("agent development endpoint validates and filters agent IDs", async () => {
+  const all=await app.inject({method:"GET",url:"/api/agent-development"});
+  assert.equal(all.statusCode,200);
+  assert.equal(all.json().agents.length,14);
+  const one=await app.inject({method:"GET",url:"/api/agent-development?agentId=developer"});
+  assert.equal(one.statusCode,200);
+  assert.equal(one.json().agents.length,1);
+  const invalid=await app.inject({method:"GET",url:"/api/agent-development?agentId=unknown!"});
+  assert.equal(invalid.statusCode,400);
 });

@@ -253,3 +253,15 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - `GET /api/agent-intelligence` provides the profiles; optional `objective` query parameter exposes matching skills.
 - No model training, no self-modifying prompts, and no fabricated expertise. Lesson content does not directly change numeric trust or allocation scores.
 - Profiles are computed from existing mission and QA history; no database migration is required.
+
+
+## Stage 34 — Autonomous Agent Skill Development
+
+- Adds evidence-based skill-gap analysis for all 14 specialist agents.
+- Recommends targeted practice only when task history and QA evidence indicate a meaningful gap; skills without sufficient evidence are explicitly marked for evidence collection rather than incorrectly labeled weak.
+- Generates bounded exercise briefs and independent validation criteria for priority skills.
+- Counts approved lessons related to each skill for traceability.
+- Dashboard exposes development status, priority skills, practice recommendations, and validation criteria.
+- API: `GET /api/agent-development`, optionally filtered by `agentId`.
+- Safe by design: recommendation-only; it does not launch training missions, change prompts, or automatically promote skills. A future stage can add controlled practice execution and before/after validation.
+- Computed from existing task, QA, and lesson history; no database migration required.
