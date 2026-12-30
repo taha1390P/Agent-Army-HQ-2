@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentMemory, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, SaveMemoryInput } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, SaveMemoryInput } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 
 class MemoryStore {
@@ -8,6 +8,7 @@ class MemoryStore {
   private readonly events = new Map<string, MissionEvent[]>();
   private readonly jobs = new Map<string, MissionJob>();
   private readonly memories = new Map<string, AgentMemory>();
+  private readonly messages = new Map<string, AgentMessage>();
   private readonly approvals = new Map<string, import('../domain/types.js').ToolApproval>();
 
   async initialize(): Promise<void> {}
@@ -88,6 +89,26 @@ class MemoryStore {
   }
   async listMemories(scope?: AgentMemory["scope"], scopeId?: string, limit = 50): Promise<AgentMemory[]> {
     return [...this.memories.values()].filter((memory) => (!scope || memory.scope === scope) && (!scopeId || memory.scopeId === scopeId)).sort((a, b) => b.importance - a.importance || b.updatedAt.localeCompare(a.updatedAt)).slice(0, Math.min(100, Math.max(1, limit)));
+  }
+  async createAgentMessage(input: CreateAgentMessageInput): Promise<AgentMessage> {
+    const now = new Date().toISOString();
+    const message: AgentMessage = { id: randomUUID(), ...input, status: "sent", createdAt: now, updatedAt: now };
+    this.messages.set(message.id, message);
+    return message;
+  }
+  async listAgentMessages(agentId: string, direction: "inbox" | "sent" | "all" = "inbox", missionId?: string, limit = 50): Promise<AgentMessage[]> {
+    return [...this.messages.values()]
+      .filter(message => direction === "all" || (direction === "inbox" ? message.recipientAgentId === agentId : message.senderAgentId === agentId))
+      .filter(message => !missionId || message.missionId === missionId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, Math.min(100, Math.max(1, limit)));
+  }
+  async updateAgentMessageStatus(id: string, status: AgentMessage["status"]): Promise<AgentMessage | undefined> {
+    const current = this.messages.get(id);
+    if (!current) return undefined;
+    const updated = { ...current, status, updatedAt: new Date().toISOString() };
+    this.messages.set(id, updated);
+    return updated;
   }
   async createToolApproval(input: import("../domain/types.js").CreateToolApprovalInput): Promise<import("../domain/types.js").ToolApproval> {
     const now = new Date().toISOString();
