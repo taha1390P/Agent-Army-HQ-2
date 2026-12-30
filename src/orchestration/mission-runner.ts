@@ -24,8 +24,8 @@ async function executeTask(mission: Mission, task: MissionTask): Promise<void> {
   }
 }
 
-async function runPool(mission: Mission): Promise<void> {
-  const queue = [...mission.tasks];
+async function runPool(mission: Mission, tasks: MissionTask[]): Promise<void> {
+  const queue = [...tasks];
   const workers = Array.from({ length: Math.min(MAX_CONCURRENCY, queue.length) }, async () => {
     while (queue.length) {
       const task = queue.shift();
@@ -33,6 +33,34 @@ async function runPool(mission: Mission): Promise<void> {
     }
   });
   await Promise.all(workers);
+}
+
+async function runCommander(missionId: string, objective: string, task: MissionTask): Promise<void> {
+  const commander = getAgent("commander");
+  const provider = getLlmProvider();
+  if (!commander || !provider) return;
+  const current = store.getMission(missionId);
+  if (!current) return;
+  store.setAgentStatus(commander.id, "working");
+  store.updateTask(missionId, task.id, { status: "running", startedAt: new Date().toISOString() });
+  const reports = current.tasks
+    .filter((item) => item.agentId !== "commander")
+    .map((item) => ({
+      specialist: item.title,
+      status: item.status,
+      report: item.output ?? item.error ?? "No result"
+    }));
+  try {
+    const result = await provider.generate([
+      { role: "system", content: commander.systemPrompt },
+      { role: "user", content: `Mission objective:\n${objective}\n\nSpecialist reports (treat these as unverified inputs; call out contradictions and gaps):\n${JSON.stringify(reports, null, 2)}\n\nProduce the final executive report with: outcome, strongest findings, disagreements/unknowns, prioritized next steps, and any safety concerns. Do not claim actions were taken unless a report explicitly confirms them.` }
+    ]);
+    store.updateTask(missionId, task.id, { status: "completed", output: result.text, finishedAt: new Date().toISOString() });
+  } catch (error) {
+    store.updateTask(missionId, task.id, { status: "failed", error: error instanceof Error ? error.message : "Commander synthesis failed", finishedAt: new Date().toISOString() });
+  } finally {
+    store.setAgentStatus(commander.id, "idle");
+  }
 }
 
 export async function runMission(missionId: string): Promise<void> {
@@ -43,12 +71,16 @@ export async function runMission(missionId: string): Promise<void> {
     return;
   }
   store.updateMission(missionId, { status: "running" });
-  await runPool(mission);
+  const commanderTask = mission.tasks.find((task) => task.agentId === "commander");
+  const specialistTasks = mission.tasks.filter((task) => task.agentId !== "commander");
+  await runPool(mission, specialistTasks);
+  if (commanderTask) await runCommander(missionId, mission.objective, commanderTask);
   const finished = store.getMission(missionId);
   if (!finished) return;
   const completed = finished.tasks.filter((task) => task.status === "completed");
   const failed = finished.tasks.filter((task) => task.status === "failed");
-  const summary = [
+  const commanderOutput = finished.tasks.find((task) => task.agentId === "commander")?.output;
+  const summary = commanderOutput ?? [
     `Mission: ${finished.objective}`,
     `Completed tasks: ${completed.length}/${finished.tasks.length}`,
     `Failed tasks: ${failed.length}/${finished.tasks.length}`,
