@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { AGENTS } from "../agents/registry.js";
 import { getLlmProvider } from "../providers/llm.js";
@@ -17,11 +18,15 @@ export async function registerMissionRoutes(app:FastifyInstance):Promise<void>{
   if(unknown.length)return reply.code(400).send({error:"Unknown agent IDs",unknown});
   const [agents,missions,reviews]=await Promise.all([store.listAgents(),store.listMissions(),store.listQualityReviews()]);
   const activeStrategy=(await store.listStrategyVersions()).find(x=>x.status==="active");
-  const planning=await planMission(parsed.data.objective,agents,missions,reviews,mode,requested,activeStrategy?.key??"balanced");
+  const activeExperiment=mode==="auto"?await store.getActiveStrategyExperiment():undefined;
+  let experimentAssignment:{id:string;arm:"control"|"treatment";key:import("../domain/types.js").StrategyKey}|undefined;
+  if(activeExperiment){const assigned=missions.filter(x=>x.strategyExperimentId===activeExperiment.id);const controlCount=assigned.filter(x=>x.strategyExperimentArm==="control").length;const treatmentCount=assigned.filter(x=>x.strategyExperimentArm==="treatment").length;if(controlCount>=activeExperiment.maxSamplesPerArm&&treatmentCount>=activeExperiment.maxSamplesPerArm){await store.updateStrategyExperiment(activeExperiment.id,{status:"completed",completedAt:new Date().toISOString()});}else{const arm=controlCount>=activeExperiment.maxSamplesPerArm?"treatment":treatmentCount>=activeExperiment.maxSamplesPerArm?"control":randomInt(2)===0?"control":"treatment";experimentAssignment={id:activeExperiment.id,arm,key:arm==="control"?activeExperiment.controlKey:activeExperiment.treatmentKey};}}
+  const planning=await planMission(parsed.data.objective,agents,missions,reviews,mode,requested,experimentAssignment?.key??activeStrategy?.key??"balanced");
   const provider=getLlmProvider(),executionMode=provider?(process.env.LLM_PROVIDER==="mock"?"mock":"live"):"not_configured";
-  const mission=await store.createMission(parsed.data.objective,planning.agentIds,executionMode,planning.assignments,planning.taskPlans,mode==="auto"?activeStrategy?.id:undefined);
+  const mission=await store.createMission(parsed.data.objective,planning.agentIds,executionMode,planning.assignments,planning.taskPlans,mode==="auto"&&!experimentAssignment?activeStrategy?.id:undefined,experimentAssignment);
+  if(experimentAssignment&&activeExperiment){const assignedNow=await store.listMissions();const controlNow=assignedNow.filter(x=>x.strategyExperimentId===activeExperiment.id&&x.strategyExperimentArm==="control").length;const treatmentNow=assignedNow.filter(x=>x.strategyExperimentId===activeExperiment.id&&x.strategyExperimentArm==="treatment").length;if(controlNow>=activeExperiment.maxSamplesPerArm&&treatmentNow>=activeExperiment.maxSamplesPerArm)await store.updateStrategyExperiment(activeExperiment.id,{status:"completed",completedAt:new Date().toISOString()});}
   await store.addEvent(mission.id,{type:"mission.created",message:"Smart allocation + mission plan ("+planning.source+") selected: "+planning.agentIds.join(", ")+". "+planning.rationale});
-  return reply.code(201).send({mission,canRun:Boolean(provider),planning:{source:planning.source,rationale:planning.rationale,...(planning.warning?{warning:planning.warning}:{})},allocation:{mode,selected:planning.agentIds.map(id=>({agentId:id,...planning.assignments[id]})),strategyVersion:mode==="auto"&&activeStrategy?{id:activeStrategy.id,key:activeStrategy.key,version:activeStrategy.version}:null},message:provider?"Mission planned and queued. Start execution with POST /api/missions/:id/run.":"Mission saved, but no LLM provider is configured."});
+  return reply.code(201).send({mission,canRun:Boolean(provider),planning:{source:planning.source,rationale:planning.rationale,...(planning.warning?{warning:planning.warning}:{})},allocation:{mode,selected:planning.agentIds.map(id=>({agentId:id,...planning.assignments[id]})),strategyVersion:mode==="auto"&&!experimentAssignment&&activeStrategy?{id:activeStrategy.id,key:activeStrategy.key,version:activeStrategy.version}:null,strategyExperiment:experimentAssignment?{id:experimentAssignment.id,arm:experimentAssignment.arm,key:experimentAssignment.key}:null},message:provider?"Mission planned and queued. Start execution with POST /api/missions/:id/run.":"Mission saved, but no LLM provider is configured."});
  });
  app.get("/api/missions",async()=>({missions:await store.listMissions()}));
  app.get<{Params:{id:string}}>("/api/missions/:id",async(request,reply)=>{const mission=await store.getMission(request.params.id);if(!mission)return reply.code(404).send({error:"Mission not found"});return{mission,job:await store.getMissionJob(mission.id)};});

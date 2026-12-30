@@ -221,11 +221,12 @@ export async function runMission(missionId: string): Promise<void> {
   await store.updateMission(missionId, { status: finalStatus, summary });
   if (finalStatus === "completed") await store.saveMemory({ scope: "shared", scopeId: "shared", key: `mission:${missionId}:executive-summary`, content: summary.slice(0, 8000), importance: 4 });
   await store.addEvent(missionId, { type: finalStatus === "failed" ? "mission.failed" : "mission.completed", message: finalStatus === "failed" ? "Mission failed: all tasks failed." : `Mission finished. ${completed.length} tasks completed and ${failed.length} failed.` });
-  if(finished.strategyVersionId){
+  if(finished.strategyVersionId||finished.strategyExperimentId){
     const reviews=await store.listQualityReviews(missionId);
     const averageStructuralQuality=reviews.length?Math.round(reviews.reduce((sum,item)=>sum+item.score,0)/reviews.length):null;
     const outputCharacters=finished.tasks.reduce((sum,item)=>sum+(item.output?.length??0),0);
-    await store.recordStrategyRun({missionId,strategyVersionId:finished.strategyVersionId,status:finalStatus,durationMs:Math.max(0,Date.now()-executionStartedAt),completedTasks:completed.length,failedTasks:failed.length,averageStructuralQuality,outputCharacters,estimatedTokens:Math.ceil(outputCharacters/4),actualCostUsd:null});
+    if(finished.strategyVersionId)await store.recordStrategyRun({missionId,strategyVersionId:finished.strategyVersionId,status:finalStatus,durationMs:Math.max(0,Date.now()-executionStartedAt),completedTasks:completed.length,failedTasks:failed.length,averageStructuralQuality,outputCharacters,estimatedTokens:Math.ceil(outputCharacters/4),actualCostUsd:null});
+    if(finished.strategyExperimentId&&finished.strategyExperimentArm&&finished.strategyExperimentKey)await store.recordStrategyExperimentRun({experimentId:finished.strategyExperimentId,missionId,arm:finished.strategyExperimentArm,strategyKey:finished.strategyExperimentKey,status:finalStatus,durationMs:Math.max(0,Date.now()-executionStartedAt),completedTasks:completed.length,failedTasks:failed.length,averageStructuralQuality,estimatedTokens:Math.ceil(outputCharacters/4),actualCostUsd:null});
     await store.addEvent(missionId,{type:"mission.completed",message:"Strategy experiment metrics recorded. Token count is an estimate; provider cost was not available."});
   }
 }

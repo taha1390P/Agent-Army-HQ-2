@@ -219,3 +219,15 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - Actual provider cost is deliberately null unless a provider supplies a real cost measurement. No dollar cost is fabricated.
 - PostgreSQL migration: `015_strategy_experiment_versions.sql`. Run the migration before deploying this version.
 - This is versioned operational measurement, not yet a statistically controlled randomized A/B experiment. Task difficulty, model variability, and provider-level cost/latency are not fully normalized.
+
+
+## Stage 31 — Controlled A/B Strategy Experiments
+
+- Create an experiment with distinct control and treatment strategy profiles, configurable minimum (20–200) and maximum (up to 1,000) sample counts per arm.
+- Explicit start/pause controls; only one experiment can run at a time.
+- New auto-allocation missions are assigned to a control or treatment arm using a cryptographically random 50/50 assignment. Existing missions and manual/all-agent missions are excluded.
+- Mission records retain experiment ID, arm and strategy key; completed executions produce durable per-arm outcome records.
+- Analysis reports sample counts, mission success rate, Wilson 95% confidence intervals, average duration, structural QA, estimated tokens and provider cost when available.
+- A winner is only reported after each arm meets its minimum sample count, the 95% Wilson intervals do not overlap, and the success-rate gap is at least 10 percentage points. Otherwise the result remains insufficient or inconclusive.
+- PostgreSQL migration: `016_strategy_experiment_lab.sql`. Run migrations before deploying.
+- This is randomized allocation for incoming auto missions, but objectives are not stratified by difficulty. Results are operational evidence, not proof of causal superiority for every mission class. Provider cost is not fabricated.

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey, StrategyExperiment, StrategyExperimentRun } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 import { attachTaskDependencies } from "../orchestration/dependency-graph.js";
 import type { MissionTaskPlan } from "../domain/types.js";
@@ -17,6 +17,8 @@ class MemoryStore {
   private readonly approvals = new Map<string, import('../domain/types.js').ToolApproval>();
   private readonly strategyVersions = new Map<string,StrategyVersion>();
   private readonly strategyRuns = new Map<string,StrategyRun>();
+  private readonly strategyExperiments = new Map<string,StrategyExperiment>();
+  private readonly strategyExperimentRuns = new Map<string,StrategyExperimentRun>();
 
   async initialize(): Promise<void> { if(![...this.strategyVersions.values()].some(x=>x.status==="active")){const now=new Date().toISOString();const item:StrategyVersion={id:randomUUID(),key:"balanced",name:"Default balanced",version:1,status:"active",createdAt:now,activatedAt:now};this.strategyVersions.set(item.id,item);} }
   async listAgents(): Promise<AgentRecord[]> { return [...this.agents.values()]; }
@@ -25,7 +27,7 @@ class MemoryStore {
     const agent = this.agents.get(id);
     if (agent) this.agents.set(id, { ...agent, status });
   }
-  async createMission(objective: string, agentIds: string[], executionMode: Mission["executionMode"], assignments: Record<string, AgentAssignment> = {}, taskPlans?: MissionTaskPlan[], strategyVersionId?:string): Promise<Mission> {
+  async createMission(objective: string, agentIds: string[], executionMode: Mission["executionMode"], assignments: Record<string, AgentAssignment> = {}, taskPlans?: MissionTaskPlan[], strategyVersionId?:string, strategyExperiment?:{id:string;arm:"control"|"treatment";key:StrategyKey}): Promise<Mission> {
     const now = new Date().toISOString();
     const planByAgent = new Map((taskPlans ?? []).map(plan => [plan.agentId,plan]));
     const explicitDependencies = taskPlans ? Object.fromEntries(taskPlans.map(plan => [plan.agentId,plan.dependsOn])) : undefined;
@@ -33,7 +35,7 @@ class MemoryStore {
       const plan = planByAgent.get(agentId);
       return { id: randomUUID(), agentId, title: plan?.title ?? this.agents.get(agentId)?.title ?? agentId, status: "queued", ...(plan ? { taskBrief:plan.brief, acceptanceCriteria:plan.acceptanceCriteria } : {}), ...(assignments[agentId]?.score !== undefined ? { assignmentScore: assignments[agentId].score } : {}), ...(assignments[agentId]?.reason ? { assignmentReason: assignments[agentId].reason } : {}) };
     }), explicitDependencies);
-    const mission: Mission = { id: randomUUID(), objective, status: "queued", createdAt: now, updatedAt: now, tasks, executionMode, ...(strategyVersionId?{strategyVersionId}:{}) };
+    const mission: Mission = { id: randomUUID(), objective, status: "queued", createdAt: now, updatedAt: now, tasks, executionMode, ...(strategyVersionId?{strategyVersionId}:{}),...(strategyExperiment?{strategyExperimentId:strategyExperiment.id,strategyExperimentArm:strategyExperiment.arm,strategyExperimentKey:strategyExperiment.key}:{}) };
     this.missions.set(mission.id, mission);
     await this.addEvent(mission.id, { type: "mission.created", message: "Mission created and queued." });
     return mission;
@@ -162,6 +164,15 @@ class MemoryStore {
   async activateStrategyVersion(id:string):Promise<StrategyVersion|undefined>{const target=this.strategyVersions.get(id);if(!target)return undefined;const now=new Date().toISOString();for(const [key,item] of this.strategyVersions)this.strategyVersions.set(key,{...item,status:item.id===id?"active":"archived",...(item.id===id?{activatedAt:now}:{})});return this.strategyVersions.get(id);}
   async recordStrategyRun(input:Omit<StrategyRun,"id"|"createdAt">):Promise<StrategyRun>{const old=[...this.strategyRuns.values()].find(x=>x.missionId===input.missionId);const item:StrategyRun={id:old?.id??randomUUID(),...input,createdAt:old?.createdAt??new Date().toISOString()};this.strategyRuns.set(item.id,item);return item;}
   async listStrategyRuns(strategyVersionId?:string):Promise<StrategyRun[]>{return [...this.strategyRuns.values()].filter(x=>!strategyVersionId||x.strategyVersionId===strategyVersionId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}
+
+
+  async createStrategyExperiment(input:{name:string;controlKey:StrategyKey;treatmentKey:StrategyKey;minSamplesPerArm:number;maxSamplesPerArm:number}):Promise<StrategyExperiment>{const item:StrategyExperiment={id:randomUUID(),...input,status:"draft",createdAt:new Date().toISOString()};this.strategyExperiments.set(item.id,item);return item;}
+  async listStrategyExperiments():Promise<StrategyExperiment[]>{return [...this.strategyExperiments.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}
+  async getStrategyExperiment(id:string):Promise<StrategyExperiment|undefined>{return this.strategyExperiments.get(id);}
+  async getActiveStrategyExperiment():Promise<StrategyExperiment|undefined>{return [...this.strategyExperiments.values()].find(x=>x.status==="running");}
+  async updateStrategyExperiment(id:string,patch:Partial<Pick<StrategyExperiment,"status"|"startedAt"|"completedAt">>):Promise<StrategyExperiment|undefined>{const old=this.strategyExperiments.get(id);if(!old)return undefined;const next={...old,...patch};this.strategyExperiments.set(id,next);return next;}
+  async recordStrategyExperimentRun(input:Omit<StrategyExperimentRun,"id"|"createdAt">):Promise<StrategyExperimentRun>{const old=[...this.strategyExperimentRuns.values()].find(x=>x.missionId===input.missionId);const item:StrategyExperimentRun={id:old?.id??randomUUID(),...input,createdAt:old?.createdAt??new Date().toISOString()};this.strategyExperimentRuns.set(item.id,item);return item;}
+  async listStrategyExperimentRuns(experimentId:string):Promise<StrategyExperimentRun[]>{return [...this.strategyExperimentRuns.values()].filter(x=>x.experimentId===experimentId).sort((a,b)=>a.createdAt.localeCompare(b.createdAt));}
 
   async createAgentLesson(input:CreateAgentLessonInput):Promise<AgentLesson>{const old=[...this.agentLessons.values()].find(x=>x.missionId===input.missionId&&x.taskId===input.taskId&&x.lessonKey===input.lessonKey);if(old)return old;const item:AgentLesson={id:randomUUID(),...input,status:"pending",createdAt:new Date().toISOString()};this.agentLessons.set(item.id,item);return item;}
   async listAgentLessons(agentId?:string,status?:AgentLesson["status"],limit=100):Promise<AgentLesson[]>{return [...this.agentLessons.values()].filter(x=>(!agentId||x.agentId===agentId)&&(!status||x.status===status)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,Math.min(200,Math.max(1,limit)));}

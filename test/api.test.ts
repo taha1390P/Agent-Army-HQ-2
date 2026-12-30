@@ -11,6 +11,7 @@ import { retrieveKnowledge } from "../src/analytics/semantic-retrieval.js";
 import { selectSharedLessons } from "../src/analytics/cross-agent-learning.js";
 import { buildStrategyReview } from "../src/analytics/strategy-advisor.js";
 import { compareMissionStrategies } from "../src/analytics/strategy-experiments.js";
+import { analyzeStrategyExperiment } from "../src/analytics/strategy-experiment-analysis.js";
 import { allocateAgents } from "../src/orchestration/allocator.js";
 import { AGENTS } from "../src/agents/registry.js";
 import { attachTaskDependencies, getDependencyWaves } from "../src/orchestration/dependency-graph.js";
@@ -585,4 +586,39 @@ test("new auto missions snapshot the active strategy version", async () => {
   assert.equal(response.statusCode,201);
   assert.equal(response.json().mission.strategyVersionId,active.id);
   assert.equal(response.json().allocation.strategyVersion.id,active.id);
+});
+
+test("A/B analysis refuses to name a winner before minimum sample size", () => {
+  const experiment={id:"exp-1",name:"Control vs treatment",controlKey:"balanced" as const,treatmentKey:"quality_first" as const,status:"completed" as const,minSamplesPerArm:20,maxSamplesPerArm:100,createdAt:new Date().toISOString()};
+  const runs=[{id:"r1",experimentId:"exp-1",missionId:"m1",arm:"control" as const,strategyKey:"balanced" as const,status:"completed" as const,durationMs:1000,completedTasks:1,failedTasks:0,averageStructuralQuality:80,estimatedTokens:200,actualCostUsd:null,createdAt:new Date().toISOString()},{id:"r2",experimentId:"exp-1",missionId:"m2",arm:"treatment" as const,strategyKey:"quality_first" as const,status:"failed" as const,durationMs:1200,completedTasks:0,failedTasks:1,averageStructuralQuality:40,estimatedTokens:100,actualCostUsd:null,createdAt:new Date().toISOString()}];
+  const result=analyzeStrategyExperiment(experiment,runs);
+  assert.equal(result.decision,"insufficient_data");
+  assert.equal(result.winner,null);
+});
+
+test("A/B analysis identifies a winner only with sufficient separated confidence intervals", () => {
+  const experiment={id:"exp-2",name:"Control vs treatment",controlKey:"balanced" as const,treatmentKey:"quality_first" as const,status:"completed" as const,minSamplesPerArm:20,maxSamplesPerArm:100,createdAt:new Date().toISOString()};
+  const runs=[...Array.from({length:20},(_,i)=>({id:"c"+i,experimentId:"exp-2",missionId:"cm"+i,arm:"control" as const,strategyKey:"balanced" as const,status:"failed" as const,durationMs:1000,completedTasks:0,failedTasks:1,averageStructuralQuality:35,estimatedTokens:100,actualCostUsd:null,createdAt:new Date().toISOString()})),...Array.from({length:20},(_,i)=>({id:"t"+i,experimentId:"exp-2",missionId:"tm"+i,arm:"treatment" as const,strategyKey:"quality_first" as const,status:"completed" as const,durationMs:1000,completedTasks:1,failedTasks:0,averageStructuralQuality:90,estimatedTokens:100,actualCostUsd:null,createdAt:new Date().toISOString()}))];
+  const result=analyzeStrategyExperiment(experiment,runs);
+  assert.equal(result.decision,"winner");
+  assert.equal(result.winner,"treatment");
+});
+
+test("controlled strategy experiment assigns auto missions to one of its two arms", async () => {
+  const created=await app.inject({method:"POST",url:"/api/strategy-experiments",payload:{name:"API test experiment",controlKey:"balanced",treatmentKey:"quality_first",minSamplesPerArm:20,maxSamplesPerArm:40}});
+  assert.equal(created.statusCode,201);
+  const experiment=created.json().experiment;
+  const started=await app.inject({method:"POST",url:"/api/strategy-experiments/"+experiment.id+"/start"});
+  assert.equal(started.statusCode,200);
+  const first=await app.inject({method:"POST",url:"/api/missions",payload:{objective:"Build secure API authentication",selectionMode:"auto"}});
+  const second=await app.inject({method:"POST",url:"/api/missions",payload:{objective:"Build secure API authorization",selectionMode:"auto"}});
+  assert.equal(first.statusCode,201);
+  assert.equal(second.statusCode,201);
+  for(const response of [first,second]){
+    assert.equal(response.json().mission.strategyExperimentId,experiment.id);
+    assert.ok(["control","treatment"].includes(response.json().mission.strategyExperimentArm));
+    assert.ok(["balanced","quality_first"].includes(response.json().mission.strategyExperimentKey));
+  }
+  const paused=await app.inject({method:"POST",url:"/api/strategy-experiments/"+experiment.id+"/pause"});
+  assert.equal(paused.statusCode,200);
 });

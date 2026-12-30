@@ -7,6 +7,7 @@ import { buildAgentSpecialization } from "../analytics/specialization.js";
 import { buildKnowledgeGraph } from "../analytics/knowledge-graph.js";
 import { buildStrategyReview } from "../analytics/strategy-advisor.js";
 import { compareMissionStrategies } from "../analytics/strategy-experiments.js";
+import { analyzeStrategyExperiment } from "../analytics/strategy-experiment-analysis.js";
 
 export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<void> {
 
@@ -37,6 +38,30 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
     if(!previous)return reply.code(409).send({error:"No previously activated strategy version is available to roll back to."});
     const version=await store.activateStrategyVersion(previous.id);
     return {version,rolledBackFrom:active?.id??null};
+  });
+
+
+  app.get("/api/strategy-experiments",async()=>({experiments:await store.listStrategyExperiments()}));
+  app.post("/api/strategy-experiments",async(request,reply)=>{
+    const schema=z.object({name:z.string().trim().min(3).max(100),controlKey:z.enum(["balanced","quality_first","coverage_first","availability_first"]),treatmentKey:z.enum(["balanced","quality_first","coverage_first","availability_first"]),minSamplesPerArm:z.number().int().min(20).max(200).default(20),maxSamplesPerArm:z.number().int().min(20).max(1000).default(100)}).refine(x=>x.controlKey!==x.treatmentKey,{message:"Control and treatment strategies must be different."}).refine(x=>x.maxSamplesPerArm>=x.minSamplesPerArm,{message:"Maximum samples must be at least the minimum."});
+    const parsed=schema.safeParse(request.body);if(!parsed.success)return reply.code(400).send({error:"Invalid experiment configuration",details:parsed.error.flatten()});
+    const running=await store.getActiveStrategyExperiment();if(running)return reply.code(409).send({error:"Only one strategy experiment can run at a time.",activeExperimentId:running.id});
+    const experiment=await store.createStrategyExperiment(parsed.data);return reply.code(201).send({experiment});
+  });
+  app.post<{Params:{id:string}}>("/api/strategy-experiments/:id/start",async(request,reply)=>{
+    const experiment=await store.getStrategyExperiment(request.params.id);if(!experiment)return reply.code(404).send({error:"Experiment not found."});
+    if(experiment.status==="completed")return reply.code(409).send({error:"Completed experiments cannot be restarted."});
+    const running=await store.getActiveStrategyExperiment();if(running&&running.id!==experiment.id)return reply.code(409).send({error:"Another experiment is already running.",activeExperimentId:running.id});
+    const updated=await store.updateStrategyExperiment(experiment.id,{status:"running",...(!experiment.startedAt?{startedAt:new Date().toISOString()}:{})});return{experiment:updated,message:"New auto-allocation missions will be randomly assigned to one of the two strategy arms."};
+  });
+  app.post<{Params:{id:string}}>("/api/strategy-experiments/:id/pause",async(request,reply)=>{
+    const experiment=await store.getStrategyExperiment(request.params.id);if(!experiment)return reply.code(404).send({error:"Experiment not found."});
+    if(experiment.status!=="running")return reply.code(409).send({error:"Only a running experiment can be paused."});
+    const updated=await store.updateStrategyExperiment(experiment.id,{status:"paused"});return{experiment:updated};
+  });
+  app.get<{Params:{id:string}}>("/api/strategy-experiments/:id/analysis",async(request,reply)=>{
+    const experiment=await store.getStrategyExperiment(request.params.id);if(!experiment)return reply.code(404).send({error:"Experiment not found."});
+    const runs=await store.listStrategyExperimentRuns(experiment.id);return analyzeStrategyExperiment(experiment,runs);
   });
 
   app.get("/api/strategy-lab", async (request, reply) => {

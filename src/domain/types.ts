@@ -47,6 +47,9 @@ export interface Mission {
   error?: string;
   executionMode: "live" | "mock" | "not_configured";
   strategyVersionId?: string;
+  strategyExperimentId?:string;
+  strategyExperimentArm?:"control"|"treatment";
+  strategyExperimentKey?:StrategyKey;
 }
 
 export interface MissionDebateEntry { agentId:string; response:string; }
@@ -167,3 +170,6 @@ export interface CreateAgentLessonInput { agentId:string; missionId:string; task
 export type StrategyKey = "balanced" | "quality_first" | "coverage_first" | "availability_first";
 export interface StrategyVersion { id:string; key:StrategyKey; name:string; version:number; status:"draft"|"active"|"archived"; createdAt:string; activatedAt?:string; }
 export interface StrategyRun { id:string; missionId:string; strategyVersionId:string; status:"completed"|"failed"; durationMs:number; completedTasks:number; failedTasks:number; averageStructuralQuality:number|null; outputCharacters:number; estimatedTokens:number; actualCostUsd:number|null; createdAt:string; }
+
+export interface StrategyExperiment { id:string; name:string; controlKey:StrategyKey; treatmentKey:StrategyKey; status:"draft"|"running"|"paused"|"completed"; minSamplesPerArm:number; maxSamplesPerArm:number; createdAt:string; startedAt?:string; completedAt?:string; }
+export interface StrategyExperimentRun { id:string; experimentId:string; missionId:string; arm:"control"|"treatment"; strategyKey:StrategyKey; status:"completed"|"failed"; durationMs:number; completedTasks:number; failedTasks:number; averageStructuralQuality:number|null; estimatedTokens:number; actualCostUsd:number|null; createdAt:string; }
