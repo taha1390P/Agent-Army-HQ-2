@@ -30,7 +30,7 @@ npm run db:migrate
 npm run dev
 ```
 
-When `DATABASE_URL` is absent, the service uses an in-memory store and all mission history is lost on restart. When configured, mission records, task reports, agent runtime statuses, and mission activity events are stored in PostgreSQL. The migration runner applies numbered migrations in order, including `003_mission_jobs.sql` for the worker queue.
+When `DATABASE_URL` is absent, the service uses an in-memory store and all mission history is lost on restart. When configured, mission records, task reports, agent runtime statuses, and mission activity events are stored in PostgreSQL. The migration runner applies numbered migrations in order, including `003_mission_jobs.sql` for the worker queue and `004_agent_memory.sql` for agent/shared memory.
 
 ## API
 
@@ -42,6 +42,9 @@ When `DATABASE_URL` is absent, the service uses an in-memory store and all missi
 - `GET /api/missions/:id` — inspect a mission
 - `GET /api/missions/:id/events` — read the mission activity timeline (creation, agent task lifecycle, and final status)
 - `POST /api/missions/:id/run` — enqueue mission execution (returns `202`)
+- `GET /api/memory?scope=agent&scopeId=commander` — inspect an agent memory set
+- `GET /api/memory?scope=shared&scopeId=shared` — inspect shared memory
+- `POST /api/memory` — upsert a private or shared memory entry
 
 Mission detail responses include the associated job state (`queued`, `running`, `completed`, or `failed`). The background worker claims jobs with PostgreSQL row locks (`FOR UPDATE SKIP LOCKED`), leases active work, heartbeats the lease, and retries failures up to three times with a short backoff. Completed specialist tasks are skipped when a mission is resumed.
 
@@ -49,7 +52,7 @@ If `API_AUTH_TOKEN` is set, all `/api/*` routes require `Authorization: Bearer <
 
 ## Safety and current limitations
 
-The runtime does not execute shell commands, browse websites, invoke MCP tools, or perform external actions yet. Those integrations require explicit scoped credentials, per-tool permissions, approval gates, audit events, and budget controls. PostgreSQL stores mission data and a lease-based mission queue. The in-memory fallback has a volatile queue. Multi-instance workers use database row locking, but real database-backed concurrency and crash-recovery still need an integration test against a configured PostgreSQL instance.
+Agents now receive up to eight relevant shared memories and eight private memories as historical context, and successful reports are saved to the agent memory store. Successful executive summaries are also written to shared memory. Memory content is treated as untrusted historical data, not instructions. The runtime does not execute shell commands, browse websites, invoke MCP tools, or perform external actions yet. Those integrations require explicit scoped credentials, per-tool permissions, approval gates, audit events, and budget controls. PostgreSQL stores mission data and a lease-based mission queue. The in-memory fallback has a volatile queue. Multi-instance workers use database row locking, but real database-backed concurrency and crash-recovery still need an integration test against a configured PostgreSQL instance.
 
 ## Quality checks
 
