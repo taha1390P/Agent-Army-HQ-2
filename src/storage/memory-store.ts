@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, SaveMemoryInput } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 
 class MemoryStore {
@@ -9,6 +9,7 @@ class MemoryStore {
   private readonly jobs = new Map<string, MissionJob>();
   private readonly memories = new Map<string, AgentMemory>();
   private readonly messages = new Map<string, AgentMessage>();
+  private readonly qualityReviews = new Map<string, QualityReview>();
   private readonly approvals = new Map<string, import('../domain/types.js').ToolApproval>();
 
   async initialize(): Promise<void> {}
@@ -133,6 +134,14 @@ class MemoryStore {
     const updated = { ...current, status, ...(decisionNote ? { decisionNote } : {}), updatedAt: new Date().toISOString() };
     this.approvals.set(id, updated);
     return updated;
+  }
+  async createQualityReview(input: Omit<QualityReview, "id" | "createdAt">): Promise<QualityReview> {
+    const review: QualityReview = { id: randomUUID(), ...input, createdAt: new Date().toISOString() };
+    this.qualityReviews.set(review.id, review);
+    return review;
+  }
+  async listQualityReviews(missionId?: string): Promise<QualityReview[]> {
+    return [...this.qualityReviews.values()].filter(item => !missionId || item.missionId === missionId).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
   }
   async listMissions(): Promise<Mission[]> { return [...this.missions.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
   async updateMission(id: string, patch: Partial<Mission>): Promise<Mission> {
