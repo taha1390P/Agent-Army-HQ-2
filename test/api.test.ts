@@ -7,6 +7,7 @@ import { buildPerformanceAnalytics } from "../src/analytics/performance.js";
 import { buildAgentReputation } from "../src/analytics/reputation.js";
 import { buildAgentIntelligence } from "../src/analytics/agent-intelligence.js";
 import { buildAgentDevelopment } from "../src/analytics/agent-development.js";
+import { buildAgentSkillAssessments } from "../src/analytics/skill-assessment.js";
 import { buildAgentSpecialization } from "../src/analytics/specialization.js";
 import { buildKnowledgeGraph } from "../src/analytics/knowledge-graph.js";
 import { retrieveKnowledge } from "../src/analytics/semantic-retrieval.js";
@@ -725,6 +726,23 @@ test("agent development recommends targeted practice when task and QA evidence s
   assert.ok(debugging.validationCriteria.length>=3);
 });
 
+test("skill assessment requires repeated independent QA evidence across missions", () => {
+  const missions:any[]=[];const reviews:any[]=[];
+  for(let i=0;i<5;i++){const taskId="debug-assess-"+i;missions.push({id:"mission-assess-"+i,objective:"Debug API bug",status:"completed",createdAt:new Date(Date.UTC(2026,0,i+1)).toISOString(),updatedAt:new Date(Date.UTC(2026,0,i+1)).toISOString(),executionMode:"mock",tasks:[{id:taskId,agentId:"developer",title:"Debug bug and fix error",taskBrief:"Debug TypeScript backend bug",status:"completed"}]});reviews.push({id:"review-assess-"+i,missionId:"mission-assess-"+i,taskId,agentId:"developer",score:90,verdict:"pass",flags:[],summary:"Independent QA",createdAt:new Date(Date.UTC(2026,0,i+1)).toISOString()});}
+  const result=buildAgentSkillAssessments(missions,reviews,"developer"),debugging=result.agents[0].skills.find((item:any)=>item.skillId==="debugging");
+  assert.equal(debugging.status,"validated");assert.equal(debugging.reviewCount,5);assert.equal(debugging.missionCount,5);assert.equal(result.policy.automaticPromotion,false);
+});
+test("skill assessment does not validate inconsistent results", () => {
+  const missions:any[]=[];const reviews:any[]=[];
+  for(let i=0;i<3;i++){const taskId="debug-low-"+i;missions.push({id:"mission-low-"+i,objective:"Debug API bug",status:"completed",createdAt:"2026-01-01T00:00:00.000Z",updatedAt:"2026-01-01T00:00:00.000Z",executionMode:"mock",tasks:[{id:taskId,agentId:"developer",title:"Debug bug and fix error",taskBrief:"Debug TypeScript backend bug",status:"completed"}]});reviews.push({id:"review-low-"+i,missionId:"mission-low-"+i,taskId,agentId:"developer",score:i===0?95:20,verdict:i===0?"pass":"fail",flags:[],summary:"QA",createdAt:new Date(Date.UTC(2026,0,i+1)).toISOString()});}
+  const result=buildAgentSkillAssessments(missions,reviews,"developer"),debugging=result.agents[0].skills.find((item:any)=>item.skillId==="debugging");
+  assert.notEqual(debugging.status,"validated");assert.equal(debugging.status,"needs_review");
+});
+test("skill assessment endpoint exposes 14 specialists and validates filters", async () => {
+  const all=await app.inject({method:"GET",url:"/api/agent-skill-assessments"});assert.equal(all.statusCode,200);assert.equal(all.json().agents.length,14);
+  const one=await app.inject({method:"GET",url:"/api/agent-skill-assessments?agentId=developer"});assert.equal(one.statusCode,200);assert.equal(one.json().agents.length,1);
+  const invalid=await app.inject({method:"GET",url:"/api/agent-skill-assessments?agentId=unknown!"});assert.equal(invalid.statusCode,400);
+});
 test("agent practice endpoint creates a bounded mission only for a recommended skill", async () => {
   const response=await app.inject({method:"POST",url:"/api/agent-development/developer/practice",payload:{skillId:"debugging"}});
   assert.equal(response.statusCode,201);

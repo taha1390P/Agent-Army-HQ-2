@@ -24,7 +24,7 @@ export interface AgentSpecialization {
   evidenceCount: number;
   confidence: SkillConfidence;
 }
-const catalog: Record<string, Array<{id:string;name:string;terms:string[]}>> = {
+export const catalog: Record<string, Array<{id:string;name:string;terms:string[]}>> = {
   architect:[{id:"system-architecture",name:"معماری سیستم",terms:["architecture","system design","معماری","طراحی سیستم"]},{id:"technical-design",name:"طراحی فنی",terms:["technical design","tradeoff","interface","طراحی فنی","رابط"]},{id:"infrastructure",name:"زیرساخت",terms:["infrastructure","deployment","scalability","زیرساخت","استقرار","مقیاس"]}],
   security:[{id:"threat-modeling",name:"مدل‌سازی تهدید",terms:["threat","threat model","تهدید","مدل تهدید"]},{id:"application-security",name:"امنیت نرم‌افزار",terms:["security","vulnerability","authentication","امنیت","آسیب‌پذیری","احراز هویت"]},{id:"privacy",name:"حریم خصوصی",terms:["privacy","data protection","حریم خصوصی","حفاظت داده"]}],
   researcher:[{id:"research",name:"پژوهش",terms:["research","investigate","تحقیق","پژوهش"]},{id:"fact-checking",name:"راستی‌آزمایی",terms:["fact check","verify","evidence","راستی آزمایی","اعتبارسنجی","شواهد"]},{id:"synthesis",name:"ترکیب یافته‌ها",terms:["synthesis","synthesize","compare","جمع‌بندی","ترکیب یافته","مقایسه"]}],

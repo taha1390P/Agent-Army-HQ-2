@@ -266,3 +266,11 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - API: `GET /api/agent-development`, optionally filtered by `agentId`.
 - Safe by design: recommendation-only; it does not launch training missions, change prompts, or automatically promote skills. A future stage can add controlled practice execution and before/after validation.
 - Computed from existing task, QA, and lesson history; no database migration required.
+
+
+## Stage 35 — Intelligent Skill Assessment
+
+- `GET /api/agent-skill-assessments` evaluates specialist skills from linked task outcomes and QA reviews; optional `agentId` filters one specialist.
+- Validation requires at least five reviewed task samples across three distinct missions, average QA of at least 80, pass rate of at least 80%, and sample score deviation no greater than 18.
+- The assessment reports evidence counts, mission diversity, quality, pass rate, consistency, confidence, and a reason for each status.
+- Assessment is read-only and never promotes skills automatically. It uses structural QA evidence and does not normalize task difficulty or independently verify factual correctness.

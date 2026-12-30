@@ -10,6 +10,7 @@ import { compareMissionStrategies } from "../analytics/strategy-experiments.js";
 import { analyzeStrategyExperiment } from "../analytics/strategy-experiment-analysis.js";
 import { buildAgentIntelligence } from "../analytics/agent-intelligence.js";
 import { buildAgentDevelopment } from "../analytics/agent-development.js";
+import { buildAgentSkillAssessments } from "../analytics/skill-assessment.js";
 import { AGENTS } from "../agents/registry.js";
 import { getLlmProvider } from "../providers/llm.js";
 
@@ -156,6 +157,14 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
     },taskPlans);
     await store.addEvent(mission.id,{type:"mission.created",message:"Targeted skill-practice mission created for "+agent.id+" / "+skill.skillId+". Execution requires an explicitly configured provider and a separate run request."});
     return reply.code(201).send({mission,practice:{agentId:agent.id,skillId:skill.skillId,skillName:skill.skillName,priority:skill.priority,proficiency:skill.proficiency,evidenceCount:skill.evidenceCount,validationCriteria:skill.validationCriteria},canRun:Boolean(provider),message:provider?"Practice mission created. Start it explicitly with POST /api/missions/:id/run.":"Practice mission saved. Configure an LLM provider before you explicitly run it; no training was executed automatically."});
+  });
+
+  app.get("/api/agent-skill-assessments",async(request,reply)=>{
+    const query=request.query as {agentId?:string};
+    if(query.agentId&&!/^[a-z][a-z0-9-]{1,39}$/.test(query.agentId))return reply.code(400).send({error:"Invalid agentId."});
+    if(query.agentId&&!AGENTS.some(agent=>agent.id===query.agentId&&agent.id!=="commander"))return reply.code(404).send({error:"Specialist agent not found."});
+    const [missions,reviews]=await Promise.all([store.listMissions(),store.listQualityReviews()]);
+    return buildAgentSkillAssessments(missions,reviews,query.agentId);
   });
 
   app.get("/api/agent-intelligence",async(request)=>{
