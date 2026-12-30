@@ -1,0 +1,41 @@
+import { randomUUID } from "node:crypto";
+import type { AgentRecord, Mission, MissionTask } from "../domain/types.js";
+import { AGENTS } from "../agents/registry.js";
+
+class MemoryStore {
+  private readonly agents = new Map<string, AgentRecord>(AGENTS.map((agent) => [agent.id, { ...agent, status: "idle" }]));
+  private readonly missions = new Map<string, Mission>();
+
+  listAgents(): AgentRecord[] { return [...this.agents.values()]; }
+  getAgent(id: string): AgentRecord | undefined { return this.agents.get(id); }
+  setAgentStatus(id: string, status: AgentRecord["status"]): void {
+    const agent = this.agents.get(id);
+    if (agent) this.agents.set(id, { ...agent, status });
+  }
+  createMission(objective: string, agentIds: string[], executionMode: Mission["executionMode"]): Mission {
+    const now = new Date().toISOString();
+    const tasks: MissionTask[] = agentIds.map((agentId) => ({
+      id: randomUUID(), agentId, title: this.agents.get(agentId)?.title ?? agentId, status: "queued"
+    }));
+    const mission: Mission = { id: randomUUID(), objective, status: "queued", createdAt: now, updatedAt: now, tasks, executionMode };
+    this.missions.set(mission.id, mission);
+    return mission;
+  }
+  getMission(id: string): Mission | undefined { return this.missions.get(id); }
+  listMissions(): Mission[] { return [...this.missions.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
+  updateMission(id: string, patch: Partial<Mission>): Mission {
+    const current = this.missions.get(id);
+    if (!current) throw new Error("Mission not found.");
+    const next = { ...current, ...patch, updatedAt: new Date().toISOString() };
+    this.missions.set(id, next);
+    return next;
+  }
+  updateTask(missionId: string, taskId: string, patch: Partial<MissionTask>): Mission {
+    const mission = this.getMission(missionId);
+    if (!mission) throw new Error("Mission not found.");
+    const tasks = mission.tasks.map((task) => task.id === taskId ? { ...task, ...patch } : task);
+    return this.updateMission(missionId, { tasks });
+  }
+}
+
+export const store = new MemoryStore();
