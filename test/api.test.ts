@@ -10,6 +10,7 @@ import { buildKnowledgeGraph } from "../src/analytics/knowledge-graph.js";
 import { retrieveKnowledge } from "../src/analytics/semantic-retrieval.js";
 import { selectSharedLessons } from "../src/analytics/cross-agent-learning.js";
 import { buildStrategyReview } from "../src/analytics/strategy-advisor.js";
+import { compareMissionStrategies } from "../src/analytics/strategy-experiments.js";
 import { allocateAgents } from "../src/orchestration/allocator.js";
 import { AGENTS } from "../src/agents/registry.js";
 import { attachTaskDependencies, getDependencyWaves } from "../src/orchestration/dependency-graph.js";
@@ -530,4 +531,29 @@ test("strategy advisor grounds recommendations in failures, QA and missing crite
 test("strategy review API returns 404 for unknown missions", async () => {
   const response = await app.inject({method:"GET",url:"/api/missions/unknown-mission/strategy-review"});
   assert.equal(response.statusCode,404);
+});
+
+test("strategy lab compares four bounded offline allocation scenarios", () => {
+  const agents = AGENTS.map(agent => ({...agent,status:"idle" as const}));
+  const result = compareMissionStrategies("Build a secure API and test its authentication",agents,[],[]);
+  assert.equal(result.strategies.length,4);
+  assert.ok(result.strategies.some(x=>x.id==="balanced"));
+  assert.ok(result.strategies.some(x=>x.id==="quality_first"));
+  assert.ok(result.strategies.some(x=>x.id==="coverage_first"));
+  assert.ok(result.strategies.some(x=>x.id==="availability_first"));
+  for (const strategy of result.strategies) {
+    assert.ok(strategy.selectedAgents.length>=3&&strategy.selectedAgents.length<=6);
+    assert.equal(new Set(strategy.selectedAgents).size,strategy.selectedAgents.length);
+    assert.ok(strategy.estimatedScore>=0&&strategy.estimatedScore<=100);
+  }
+  assert.equal(result.method,"offline_weighted_scenario");
+  assert.match(result.interpretation,/not|A\/B|آزمایش/);
+});
+
+test("strategy lab API validates objective and returns comparison", async () => {
+  const invalid = await app.inject({method:"GET",url:"/api/strategy-lab?objective=x"});
+  assert.equal(invalid.statusCode,400);
+  const valid = await app.inject({method:"GET",url:"/api/strategy-lab?objective=Build%20a%20secure%20API"});
+  assert.equal(valid.statusCode,200);
+  assert.equal(valid.json().strategies.length,4);
 });

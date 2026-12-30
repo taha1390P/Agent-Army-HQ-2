@@ -1,12 +1,21 @@
 import type { FastifyInstance } from "fastify";
+import { z } from "zod";
 import { store } from "../storage/memory-store.js";
 import { buildPerformanceAnalytics } from "../analytics/performance.js";
 import { buildAgentReputation } from "../analytics/reputation.js";
 import { buildAgentSpecialization } from "../analytics/specialization.js";
 import { buildKnowledgeGraph } from "../analytics/knowledge-graph.js";
 import { buildStrategyReview } from "../analytics/strategy-advisor.js";
+import { compareMissionStrategies } from "../analytics/strategy-experiments.js";
 
 export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<void> {
+  app.get("/api/strategy-lab", async (request, reply) => {
+    const parsed = z.object({objective:z.string().trim().min(8).max(2000)}).safeParse(request.query);
+    if (!parsed.success) return reply.code(400).send({error:"Provide an objective between 8 and 2000 characters.",details:parsed.error.flatten()});
+    const [agents,missions,reviews] = await Promise.all([store.listAgents(),store.listMissions(),store.listQualityReviews()]);
+    return compareMissionStrategies(parsed.data.objective,agents,missions,reviews);
+  });
+
   app.get<{Params:{missionId:string}}>("/api/missions/:missionId/strategy-review", async (request, reply) => {
     const [mission, history, reviews] = await Promise.all([store.getMission(request.params.missionId), store.listMissions(), store.listQualityReviews()]);
     if (!mission) return reply.code(404).send({error:"Mission not found."});

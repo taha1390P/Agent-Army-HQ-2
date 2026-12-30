@@ -200,3 +200,11 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - Findings include severity, supporting evidence, and a bounded recommendation. Confidence reflects the amount of available outcome and QA evidence.
 - The HQ mission detail view can request and display the review.
 - Recommendations are advisory only: no prompts, allocation rules, or mission records are modified automatically. Structural QA is not factual verification.
+
+
+## Stage 29 — Strategy Experiment Lab
+
+- `GET /api/strategy-lab?objective=...` compares four bounded offline allocation scenarios: balanced, quality-first, specialty-coverage-first, and availability-first.
+- Each scenario ranks currently available specialists using transparent relevance, performance/trust, and availability weights, then reports its selected team, historical success/structural-QA context, evidence count, confidence, and trade-offs.
+- The HQ dashboard includes a Strategy Experiment Lab panel. Comparison does not call an LLM provider and does not incur model-generation charges.
+- Scores are weighted scenario estimates, not measured A/B outcomes or causal performance predictions. No strategy is automatically deployed. Actual A/B evaluation requires controlled runs and recorded latency/cost/outcome data.
