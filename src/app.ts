@@ -6,6 +6,7 @@ import { registerAgentRoutes } from "./routes/agents.js";
 import { registerMissionRoutes } from "./routes/missions.js";
 import { registerMemoryRoutes } from "./routes/memory.js";
 import { registerToolRoutes } from "./routes/tools.js";
+import { getProviderStatus, testProviderConnection } from "./providers/llm.js";
 import { store } from "./storage/memory-store.js";
 
 export async function buildApp() {
@@ -24,6 +25,16 @@ export async function buildApp() {
     return reply.type("text/html; charset=utf-8").send(dashboard);
   });
   app.get("/health", async () => ({ status: "ok", service: "agent-army-hq", environment: env.NODE_ENV, timestamp: new Date().toISOString() }));
+  app.get("/api/system/provider", async () => getProviderStatus());
+  app.post("/api/system/provider/test", async (_request, reply) => {
+    if (!getProviderStatus().testable) return reply.code(409).send({ ok: false, error: "LLM provider is not configured. Set LLM_PROVIDER, LLM_API_KEY, and LLM_MODEL in the server environment." });
+    try {
+      const result = await testProviderConnection();
+      return { ok: true, ...result };
+    } catch {
+      return reply.code(502).send({ ok: false, error: "Provider connection failed. Verify the provider base URL, API key, model name, account access, and available quota. Sensitive provider response details are hidden." });
+    }
+  });
   app.get("/api/system/status", async () => ({
     service: "Agent Army HQ", version: "0.1.0", registeredAgents: 15,
     provider: hasLiveProvider ? "openai-compatible" : isMockProvider ? "mock" : "not-configured",
