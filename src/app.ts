@@ -24,7 +24,7 @@ declare module "fastify" { interface FastifyRequest { securityActor: SecurityAct
 export async function buildApp() {
   await store.initialize();
   if (env.NODE_ENV === "production" && !env.API_AUTH_TOKEN) throw new Error("API_AUTH_TOKEN must be configured in production.");
-  const app = Fastify({ logger: false, bodyLimit: 1_048_576 });
+  const app = Fastify({ logger: true, bodyLimit: 1_048_576 });
   app.decorateRequest("securityActor", null);
   app.addHook("onRequest", async (request, reply) => {
     if (!request.url.startsWith("/api/")) return;
@@ -51,8 +51,10 @@ export async function buildApp() {
     try {
       const result = await testProviderConnection();
       return { ok: true, ...result };
-    } catch {
-      return reply.code(502).send({ ok: false, error: "Provider connection failed. Verify the provider base URL, API key, model name, account access, and available quota. Sensitive provider response details are hidden." });
+    } catch (error) {
+      const requestId = _request.id;
+      app.log.error({ err: error, requestId }, "LLM provider connection test failed");
+      return reply.code(502).send({ ok: false, requestId, error: "Provider connection failed. Check the server logs using this request ID." });
     }
   });
   app.get("/api/system/status", async () => ({
@@ -75,9 +77,9 @@ export async function buildApp() {
     await registerSecurityRoutes(instance);
     await registerOperationsRoutes(instance);
   });
-  app.setErrorHandler((error, _request, reply) => {
-    app.log.error(error);
-    reply.code(500).send({ error: "Internal server error" });
+  app.setErrorHandler((error, request, reply) => {
+    app.log.error({ err: error, requestId: request.id, method: request.method, url: request.url }, "Unhandled request error");
+    reply.code(500).send({ error: "Internal server error", requestId: request.id });
   });
   return app;
 }
