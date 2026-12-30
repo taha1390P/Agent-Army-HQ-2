@@ -78,7 +78,7 @@ class PostgresStore {
     try{
       await client.query("BEGIN");
       const {rows}=await client.query(
-        "SELECT * FROM mission_jobs WHERE (status='queued' AND available_at<=now()) OR (status='running' AND locked_at < now() - ($2::bigint * interval '1 millisecond')) ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED",
+        "SELECT * FROM mission_jobs WHERE (status='queued' AND available_at<=now()) OR (status='running' AND locked_at < now() - ($1::bigint * interval '1 millisecond')) ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED",
         [leaseMs]
       );
       if(!rows[0]){await client.query("COMMIT");return undefined;}
