@@ -20,7 +20,7 @@ export async function buildApp() {
   app.get("/api/system/status", async () => ({
     service: "Agent Army HQ", version: "0.1.0", registeredAgents: 15,
     provider: hasLiveProvider ? "openai-compatible" : isMockProvider ? "mock" : "not-configured",
-    persistence: env.DATABASE_URL ? "postgresql" : "in-memory", externalActionsEnabled: false
+    persistence: env.DATABASE_URL ? "postgresql" : "in-memory", worker: "background-queue", queueLeaseMs: env.WORKER_LEASE_MS, externalActionsEnabled: false
   }));
   app.register(async (instance) => {
     await registerAgentRoutes(instance);
