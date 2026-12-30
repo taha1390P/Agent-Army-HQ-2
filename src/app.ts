@@ -4,7 +4,6 @@ import { env, hasLiveProvider, isMockProvider } from "./config/env.js";
 import { registerAgentRoutes } from "./routes/agents.js";
 import { registerMissionRoutes } from "./routes/missions.js";
 import { store } from "./storage/memory-store.js";
-import { store } from "./storage/memory-store.js";
 
 export async function buildApp() {
   await store.initialize();
@@ -21,7 +20,7 @@ export async function buildApp() {
   app.get("/api/system/status", async () => ({
     service: "Agent Army HQ", version: "0.1.0", registeredAgents: 15,
     provider: hasLiveProvider ? "openai-compatible" : isMockProvider ? "mock" : "not-configured",
-    persistence: "in-memory", externalActionsEnabled: false
+    persistence: env.DATABASE_URL ? "postgresql" : "in-memory", externalActionsEnabled: false
   }));
   app.register(async (instance) => {
     await registerAgentRoutes(instance);
