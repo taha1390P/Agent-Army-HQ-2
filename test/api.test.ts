@@ -105,7 +105,7 @@ test("HQ dashboard is served at root", async () => {
   assert.match(response.headers["content-type"] ?? "", /text\/html/);
   assert.match(response.body, /AGENT ARMY/);
   assert.match(response.body, /MISSION CONTROL/);
-  assert.match(response.body, /WEB RESEARCH/);
+  assert.match(response.body, /WEB RESEARCH/);\n  assert.match(response.body, /VIDEO GENERATION/);
 });
 
 
@@ -227,7 +227,7 @@ test("video generation status does not expose credentials", async () => {
 });
 
 test("video generation requires an approved exact prompt", async () => {
-  const approval = await store.createToolApproval({ toolId: "video-generation", requestedByAgentId: "video-creator", title: "Test video", payloadSummary: "A cinematic drone shot over a futuristic coastal city at sunset.", risk: "high" });
+  const approval = await store.createToolApproval({ toolId: "video-generation", requestedByAgentId: "media-director", title: "Test video", payloadSummary: "A cinematic drone shot over a futuristic coastal city at sunset.", risk: "high" });
   const pending = await app.inject({ method: "POST", url: "/api/videos/generate", payload: { approvalId: approval.id, prompt: approval.payloadSummary } });
   assert.equal(pending.statusCode, 403);
   await store.decideToolApproval(approval.id, "approved", "Exact video prompt approved.");
