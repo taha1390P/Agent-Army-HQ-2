@@ -21,20 +21,20 @@ export async function registerMissionRoutes(app: FastifyInstance): Promise<void>
     if (unknown.length) return reply.code(400).send({ error: "Unknown agent IDs", unknown });
     const provider = getLlmProvider();
     const mode = provider ? (process.env.LLM_PROVIDER === "mock" ? "mock" : "live") : "not_configured";
-    const mission = store.createMission(parsed.data.objective, agentIds, mode);
+    const mission = await store.createMission(parsed.data.objective, agentIds, mode);
     return reply.code(201).send({ mission, canRun: Boolean(provider), message: provider ? "Mission queued. Start execution with POST /api/missions/:id/run." : "Mission saved, but no LLM provider is configured." });
   });
 
-  app.get("/api/missions", async () => ({ missions: store.listMissions() }));
+  app.get("/api/missions", async () => ({ missions: await store.listMissions() }));
 
   app.get<{ Params: { id: string } }>("/api/missions/:id", async (request, reply) => {
-    const mission = store.getMission(request.params.id);
+    const mission = await store.getMission(request.params.id);
     if (!mission) return reply.code(404).send({ error: "Mission not found" });
     return { mission };
   });
 
   app.post<{ Params: { id: string } }>("/api/missions/:id/run", async (request, reply) => {
-    const mission = store.getMission(request.params.id);
+    const mission = await store.getMission(request.params.id);
     if (!mission) return reply.code(404).send({ error: "Mission not found" });
     if (mission.status === "running") return reply.code(409).send({ error: "Mission is already running" });
     if (!getLlmProvider()) return reply.code(503).send({ error: "LLM provider not configured", required: ["LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL"] });
