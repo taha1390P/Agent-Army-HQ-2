@@ -1,10 +1,19 @@
 import Fastify from "fastify";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { env, hasLiveProvider, isMockProvider } from "./config/env.js";
 import { registerAgentRoutes } from "./routes/agents.js";
 import { registerMissionRoutes } from "./routes/missions.js";
 
 export function buildApp() {
+  if (env.NODE_ENV === "production" && !env.API_AUTH_TOKEN) throw new Error("API_AUTH_TOKEN must be configured in production.");
   const app = Fastify({ logger: false, bodyLimit: 1_048_576 });
+  app.addHook("onRequest", async (request, reply) => {
+    if (!request.url.startsWith("/api/") || !env.API_AUTH_TOKEN) return;
+    const supplied = request.headers.authorization?.replace(/^Bearer\\s+/i, "") ?? "";
+    const expectedHash = createHash("sha256").update(env.API_AUTH_TOKEN).digest();
+    const suppliedHash = createHash("sha256").update(supplied).digest();
+    if (!timingSafeEqual(expectedHash, suppliedHash)) return reply.code(401).send({ error: "Unauthorized" });
+  });
   app.get("/health", async () => ({
     status: "ok",
     service: "agent-army-hq",
