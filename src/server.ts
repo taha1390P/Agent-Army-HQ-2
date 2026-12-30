@@ -1,10 +1,15 @@
 import "dotenv/config";
 import { env } from "./config/env.js";
 import { buildApp } from "./app.js";
+import { startMissionWorker } from "./orchestration/mission-worker.js";
 
 const app = await buildApp();
 try {
   await app.listen({ host: env.HOST, port: env.PORT });
+  const stopWorker = startMissionWorker();
+  const shutdown = async () => { await stopWorker(); await app.close(); process.exit(0); };
+  process.once("SIGINT", () => { void shutdown(); });
+  process.once("SIGTERM", () => { void shutdown(); });
 } catch (error) {
   app.log.error(error);
   process.exit(1);
