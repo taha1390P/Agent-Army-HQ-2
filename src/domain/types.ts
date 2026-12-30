@@ -114,7 +114,7 @@ export type AgentMessageKind = "handoff" | "question" | "review" | "response" | 
 export type AgentMessageStatus = "sent" | "read" | "resolved";
 export interface AgentMessage {
   id: string;
-  missionId?: string;
+  missionId?: string | undefined;
   senderAgentId: string;
   recipientAgentId: string;
   kind: AgentMessageKind;
