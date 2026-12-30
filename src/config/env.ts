@@ -5,6 +5,7 @@ const schema = z.object({
   HOST: z.string().default("127.0.0.1"),
   PORT: z.coerce.number().int().positive().default(3000),
   API_AUTH_TOKEN: z.string().min(24).optional(),
+  DATABASE_URL: z.string().url().optional(),
   LLM_PROVIDER: z.enum(["openai-compatible", "mock", ""]).default(""),
   LLM_API_KEY: z.string().optional(),
   LLM_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
