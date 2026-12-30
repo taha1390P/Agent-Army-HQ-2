@@ -284,3 +284,14 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - `POST /api/skill-promotions/:id/rollback` rolls back an active promotion and restores the previous active promotion when one exists.
 - Promotion records preserve evidence snapshots, reason, status, timestamps and lineage. No automatic promotion occurs.
 - PostgreSQL requires migration `018_verified_skill_promotions` before using these endpoints.
+
+
+## Stage 37 — Resource & Cost Intelligence
+
+- LLM requests are recorded per mission, task and agent, including provider/model, request status, latency, estimated tokens, provider-reported token counts and provider-reported cost when available.
+- Provider usage is parsed from OpenAI-compatible `usage.prompt_tokens`, `completion_tokens`, `total_tokens`; cost is recorded only when the provider supplies `usage.cost_usd`, `usage.cost`, or top-level `cost_usd`.
+- Character-based token estimates are explicitly estimates, not provider billing data.
+- `GET /api/resources/overview` returns total and per-agent usage; optional `missionId` filters one mission.
+- `RESOURCE_MAX_MISSION_ESTIMATED_TOKENS` configures a per-mission estimated-token cap. Set to `0` (default) to disable. Reservations are serialized per mission in PostgreSQL so concurrent task calls cannot all bypass the cap.
+- PostgreSQL requires migration `019_resource_cost_intelligence` before using resource telemetry.
+- Current telemetry covers LLM calls only. Research, image and video provider billing is not yet included. Providers that do not return cost data remain `null`; no costs are fabricated.

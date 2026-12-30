@@ -182,3 +182,10 @@ export interface StrategyEvolutionProposal { id:string; experimentId:string; str
 export type SkillPromotionStatus = "proposed"|"active"|"rejected"|"rolled_back"|"superseded";
 export interface SkillPromotionEvidence { reviewCount:number; missionCount:number; averageQuality:number; passRate:number; scoreDeviation:number; confidence:string; }
 export interface SkillPromotion { id:string; agentId:string; skillId:string; skillName:string; status:SkillPromotionStatus; reason:string; evidence:SkillPromotionEvidence; previousPromotionId?:string; createdAt:string; resolvedAt?:string; }
+
+export interface ResourceUsage {
+ id:string; missionId:string; taskId:string; agentId:string; provider:"openai-compatible"|"mock"; model:string;
+ status:"running"|"completed"|"failed"; promptTokens:number|null; completionTokens:number|null; totalTokens:number|null;
+ estimatedTokens:number; latencyMs:number|null; costUsd:number|null; error?:string; createdAt:string; completedAt?:string;
+}
+export interface CreateResourceUsageInput { missionId:string; taskId:string; agentId:string; provider:"openai-compatible"|"mock"; model:string; estimatedTokens:number; }

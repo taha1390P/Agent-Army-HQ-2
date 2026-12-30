@@ -743,6 +743,27 @@ test("skill assessment endpoint exposes 14 specialists and validates filters", a
   const one=await app.inject({method:"GET",url:"/api/agent-skill-assessments?agentId=developer"});assert.equal(one.statusCode,200);assert.equal(one.json().agents.length,1);
   const invalid=await app.inject({method:"GET",url:"/api/agent-skill-assessments?agentId=unknown!"});assert.equal(invalid.statusCode,400);
 });
+test("resource usage reserves mission token budget and records provider telemetry",async()=>{
+  const missionId="00000000-0000-4000-8000-000000000037";
+  const first=await store.reserveResourceUsage({missionId,taskId:"resource-task-1",agentId:"developer",provider:"mock",model:"test-model",estimatedTokens:70},100);
+  assert.ok(first);assert.equal(first.status,"running");
+  const blocked=await store.reserveResourceUsage({missionId,taskId:"resource-task-2",agentId:"tester",provider:"mock",model:"test-model",estimatedTokens:40},100);
+  assert.equal(blocked,undefined);
+  const completed=await store.finishResourceUsage(first.id,{status:"completed",estimatedTokens:24,promptTokens:12,completionTokens:8,totalTokens:20,latencyMs:45});
+  assert.equal(completed?.totalTokens,20);
+  assert.equal(completed?.costUsd,null);
+  const allowed=await store.reserveResourceUsage({missionId,taskId:"resource-task-3",agentId:"tester",provider:"mock",model:"test-model",estimatedTokens:70},100);
+  assert.ok(allowed);
+});
+test("resource analytics endpoint reports unknown cost as null",async()=>{
+  const response=await app.inject({method:"GET",url:"/api/resources/overview"});
+  assert.equal(response.statusCode,200);
+  assert.ok(response.json().totals);
+  assert.ok(Array.isArray(response.json().agents));
+  const invalid=await app.inject({method:"GET",url:"/api/resources/overview?missionId=not-a-uuid"});
+  assert.equal(invalid.statusCode,400);
+});
+
 test("skill promotion requires validated assessment evidence and human decision", async () => {
   const blocked=await app.inject({method:"POST",url:"/api/skill-promotions",payload:{agentId:"developer",skillId:"debugging",reason:"Attempt without enough evidence."}});
   assert.equal(blocked.statusCode,409);

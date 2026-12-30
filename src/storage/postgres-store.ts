@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey, StrategyExperiment, StrategyExperimentRun, StrategyEvolutionPolicy, StrategyEvolutionProposal, SkillPromotion, SkillPromotionEvidence } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey, StrategyExperiment, StrategyExperimentRun, StrategyEvolutionPolicy, StrategyEvolutionProposal, SkillPromotion, SkillPromotionEvidence, ResourceUsage, CreateResourceUsageInput } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 import { attachTaskDependencies } from "../orchestration/dependency-graph.js";
 import type { MissionTaskPlan } from "../domain/types.js";
@@ -208,6 +208,21 @@ class PostgresStore {
   async listStrategyEvolutionProposals():Promise<StrategyEvolutionProposal[]>{const {rows}=await this.pool.query("SELECT * FROM strategy_evolution_proposals ORDER BY created_at DESC");return rows.map(r=>this.mapStrategyEvolutionProposal(r));}
   async getStrategyEvolutionProposal(id:string):Promise<StrategyEvolutionProposal|undefined>{const {rows}=await this.pool.query("SELECT * FROM strategy_evolution_proposals WHERE id=$1",[id]);return rows[0]?this.mapStrategyEvolutionProposal(rows[0]):undefined;}
   async updateStrategyEvolutionProposal(id:string,patch:Partial<Pick<StrategyEvolutionProposal,"status"|"resolvedAt"|"previousStrategyVersionId">>):Promise<StrategyEvolutionProposal|undefined>{const {rows}=await this.pool.query("UPDATE strategy_evolution_proposals SET status=COALESCE($2,status),resolved_at=COALESCE($3,resolved_at),previous_strategy_version_id=COALESCE($4,previous_strategy_version_id) WHERE id=$1 RETURNING *",[id,patch.status??null,patch.resolvedAt??null,patch.previousStrategyVersionId??null]);return rows[0]?this.mapStrategyEvolutionProposal(rows[0]):undefined;}
+
+  private mapResourceUsage(r:any):ResourceUsage{return{id:r.id,missionId:r.mission_id,taskId:r.task_id,agentId:r.agent_id,provider:r.provider,model:r.model,status:r.status,promptTokens:r.prompt_tokens===null?null:Number(r.prompt_tokens),completionTokens:r.completion_tokens===null?null:Number(r.completion_tokens),totalTokens:r.total_tokens===null?null:Number(r.total_tokens),estimatedTokens:Number(r.estimated_tokens),latencyMs:r.latency_ms===null?null:Number(r.latency_ms),costUsd:r.cost_usd===null?null:Number(r.cost_usd),...(r.error?{error:r.error}:{}),createdAt:iso(r.created_at)!,...(r.completed_at?{completedAt:iso(r.completed_at)!}:{})};}
+  async reserveResourceUsage(input:CreateResourceUsageInput,maxMissionTokens:number):Promise<ResourceUsage|undefined>{
+    const client=await this.pool.connect();try{await client.query("BEGIN");await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",[input.missionId]);
+      const used=await client.query("SELECT COALESCE(SUM(estimated_tokens),0)::bigint AS total FROM mission_resource_usage WHERE mission_id=$1",[input.missionId]);
+      if(maxMissionTokens>0&&Number(used.rows[0].total)+input.estimatedTokens>maxMissionTokens){await client.query("ROLLBACK");return undefined;}
+      const {rows}=await client.query("INSERT INTO mission_resource_usage(id,mission_id,task_id,agent_id,provider,model,status,estimated_tokens) VALUES($1,$2,$3,$4,$5,$6,'running',$7) RETURNING *",[randomUUID(),input.missionId,input.taskId,input.agentId,input.provider,input.model,input.estimatedTokens]);
+      await client.query("COMMIT");return this.mapResourceUsage(rows[0]);
+    }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+  }
+  async finishResourceUsage(id:string,patch:Partial<Pick<ResourceUsage,"status"|"promptTokens"|"completionTokens"|"totalTokens"|"estimatedTokens"|"latencyMs"|"costUsd"|"error">>):Promise<ResourceUsage|undefined>{
+    const {rows}=await this.pool.query("UPDATE mission_resource_usage SET status=COALESCE($2,status),prompt_tokens=COALESCE($3,prompt_tokens),completion_tokens=COALESCE($4,completion_tokens),total_tokens=COALESCE($5,total_tokens),estimated_tokens=COALESCE($6,estimated_tokens),latency_ms=COALESCE($7,latency_ms),cost_usd=$8,error=$9,completed_at=now() WHERE id=$1 RETURNING *",[id,patch.status??null,patch.promptTokens??null,patch.completionTokens??null,patch.totalTokens??null,patch.estimatedTokens??null,patch.latencyMs??null,patch.costUsd??null,patch.error??null]);
+    return rows[0]?this.mapResourceUsage(rows[0]):undefined;
+  }
+  async listResourceUsage(missionId?:string):Promise<ResourceUsage[]>{const {rows}=await this.pool.query("SELECT * FROM mission_resource_usage WHERE ($1::uuid IS NULL OR mission_id=$1) ORDER BY created_at DESC",[missionId??null]);return rows.map(r=>this.mapResourceUsage(r));}
 
   async close():Promise<void>{await this.pool.end();}
 }

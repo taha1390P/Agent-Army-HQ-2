@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey, StrategyExperiment, StrategyExperimentRun, StrategyEvolutionPolicy, StrategyEvolutionProposal, SkillPromotion, SkillPromotionEvidence } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey, StrategyExperiment, StrategyExperimentRun, StrategyEvolutionPolicy, StrategyEvolutionProposal, SkillPromotion, SkillPromotionEvidence, ResourceUsage, CreateResourceUsageInput } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 import { attachTaskDependencies } from "../orchestration/dependency-graph.js";
 import type { MissionTaskPlan } from "../domain/types.js";
@@ -22,6 +22,7 @@ class MemoryStore {
   private strategyEvolutionPolicy:StrategyEvolutionPolicy="recommend_only";
   private readonly strategyEvolutionProposals=new Map<string,StrategyEvolutionProposal>();
   private readonly skillPromotions=new Map<string,SkillPromotion>();
+  private readonly resourceUsage=new Map<string,ResourceUsage>();
 
   async initialize(): Promise<void> { if(![...this.strategyVersions.values()].some(x=>x.status==="active")){const now=new Date().toISOString();const item:StrategyVersion={id:randomUUID(),key:"balanced",name:"Default balanced",version:1,status:"active",createdAt:now,activatedAt:now};this.strategyVersions.set(item.id,item);} }
   async listAgents(): Promise<AgentRecord[]> { return [...this.agents.values()]; }
@@ -201,6 +202,17 @@ class MemoryStore {
     const item=this.skillPromotions.get(id);if(!item||item.status!=="active")return undefined;const next={...item,status:"rolled_back" as const,resolvedAt:new Date().toISOString()};this.skillPromotions.set(id,next);
     if(item.previousPromotionId){const previous=this.skillPromotions.get(item.previousPromotionId);if(previous?.status==="superseded")this.skillPromotions.set(previous.id,{...previous,status:"active"});}return next;
   }
+
+  async reserveResourceUsage(input:CreateResourceUsageInput,maxMissionTokens:number):Promise<ResourceUsage|undefined>{
+    const used=[...this.resourceUsage.values()].filter(x=>x.missionId===input.missionId).reduce((sum,x)=>sum+x.estimatedTokens,0);
+    if(maxMissionTokens>0&&used+input.estimatedTokens>maxMissionTokens)return undefined;
+    const item:ResourceUsage={id:randomUUID(),...input,status:"running",promptTokens:null,completionTokens:null,totalTokens:null,latencyMs:null,costUsd:null,createdAt:new Date().toISOString()};
+    this.resourceUsage.set(item.id,item);return item;
+  }
+  async finishResourceUsage(id:string,patch:Partial<Pick<ResourceUsage,"status"|"promptTokens"|"completionTokens"|"totalTokens"|"estimatedTokens"|"latencyMs"|"costUsd"|"error">>):Promise<ResourceUsage|undefined>{
+    const old=this.resourceUsage.get(id);if(!old)return undefined;const next={...old,...patch,completedAt:new Date().toISOString()};this.resourceUsage.set(id,next);return next;
+  }
+  async listResourceUsage(missionId?:string):Promise<ResourceUsage[]>{return [...this.resourceUsage.values()].filter(x=>!missionId||x.missionId===missionId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}
 
   async createAgentLesson(input:CreateAgentLessonInput):Promise<AgentLesson>{const old=[...this.agentLessons.values()].find(x=>x.missionId===input.missionId&&x.taskId===input.taskId&&x.lessonKey===input.lessonKey);if(old)return old;const item:AgentLesson={id:randomUUID(),...input,status:"pending",createdAt:new Date().toISOString()};this.agentLessons.set(item.id,item);return item;}
   async listAgentLessons(agentId?:string,status?:AgentLesson["status"],limit=100):Promise<AgentLesson[]>{return [...this.agentLessons.values()].filter(x=>(!agentId||x.agentId===agentId)&&(!status||x.status===status)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,Math.min(200,Math.max(1,limit)));}

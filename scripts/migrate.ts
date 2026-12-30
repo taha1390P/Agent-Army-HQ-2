@@ -10,7 +10,7 @@ const client = await pool.connect();
 try {
   await client.query("BEGIN");
   await client.query("CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())");
-  for (const version of ["001_initial", "002_mission_events", "003_mission_jobs", "004_agent_memory", "005_tool_approvals", "006_research_approval_execution", "007_agent_messages", "008_quality_reviews", "009_agent_lessons", "010_smart_agent_allocation", "011_task_dependencies", "012_dynamic_task_planning", "013_adaptive_mission_control", "014_multi_agent_debate", "015_strategy_experiment_versions", "016_strategy_experiment_lab", "017_autonomous_strategy_evolution", "018_verified_skill_promotions"]) {
+  for (const version of ["001_initial", "002_mission_events", "003_mission_jobs", "004_agent_memory", "005_tool_approvals", "006_research_approval_execution", "007_agent_messages", "008_quality_reviews", "009_agent_lessons", "010_smart_agent_allocation", "011_task_dependencies", "012_dynamic_task_planning", "013_adaptive_mission_control", "014_multi_agent_debate", "015_strategy_experiment_versions", "016_strategy_experiment_lab", "017_autonomous_strategy_evolution", "018_verified_skill_promotions", "019_resource_cost_intelligence"]) {
     const applied = await client.query("SELECT version FROM schema_migrations WHERE version=$1", [version]);
     if (applied.rowCount === 0) {
       const sql = await readFile(resolve(process.cwd(), `db/migrations/${version}.sql`), "utf8");

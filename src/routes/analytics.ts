@@ -13,6 +13,7 @@ import { buildAgentDevelopment } from "../analytics/agent-development.js";
 import { buildAgentSkillAssessments } from "../analytics/skill-assessment.js";
 import { AGENTS } from "../agents/registry.js";
 import { getLlmProvider } from "../providers/llm.js";
+import { env } from "../config/env.js";
 
 export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<void> {
 
@@ -222,6 +223,19 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
     const [missions, reviews] = await Promise.all([store.listMissions(), store.listQualityReviews()]);
     return buildKnowledgeGraph(missions, reviews, limit);
   });
+  app.get("/api/resources/overview",async(request,reply)=>{
+    const query=request.query as {missionId?:string};
+    if(query.missionId&&!z.string().uuid().safeParse(query.missionId).success)return reply.code(400).send({error:"missionId must be a UUID."});
+    const records=await store.listResourceUsage(query.missionId);
+    const summarize=(items:typeof records)=>{
+      const costs=items.filter(x=>x.costUsd!==null).map(x=>x.costUsd as number);
+      const latencies=items.filter(x=>x.latencyMs!==null).map(x=>x.latencyMs as number);
+      return{calls:items.length,completed:items.filter(x=>x.status==="completed").length,failed:items.filter(x=>x.status==="failed").length,running:items.filter(x=>x.status==="running").length,estimatedTokens:items.reduce((sum,x)=>sum+x.estimatedTokens,0),providerReportedTokens:items.reduce((sum,x)=>sum+(x.totalTokens??0),0),costReportedCalls:costs.length,actualCostUsd:costs.length?Number(costs.reduce((sum,x)=>sum+x,0).toFixed(8)):null,averageLatencyMs:latencies.length?Math.round(latencies.reduce((sum,x)=>sum+x,0)/latencies.length):null};
+    };
+    const agentIds=[...new Set(records.map(x=>x.agentId))];
+    return{generatedAt:new Date().toISOString(),budget:{maxEstimatedTokensPerMission:env.RESOURCE_MAX_MISSION_ESTIMATED_TOKENS,enabled:env.RESOURCE_MAX_MISSION_ESTIMATED_TOKENS>0},totals:summarize(records),agents:agentIds.map(agentId=>({agentId,...summarize(records.filter(x=>x.agentId===agentId))})).sort((a,b)=>b.estimatedTokens-a.estimatedTokens),recent:records.slice(0,30)};
+  });
+
   app.get("/api/analytics/overview", async () => {
     const [missions, reviews] = await Promise.all([store.listMissions(), store.listQualityReviews()]);
     return buildPerformanceAnalytics(missions, reviews).overview;

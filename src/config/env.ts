@@ -11,6 +11,7 @@ const schema = z.object({
   LLM_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
   LLM_MODEL: z.string().default(""),
   MAX_AGENT_OUTPUT_TOKENS: z.coerce.number().int().positive().max(8000).default(1200),
+  RESOURCE_MAX_MISSION_ESTIMATED_TOKENS: z.coerce.number().int().min(0).max(10_000_000).default(0),
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(250).max(30_000).default(1000),
   WORKER_LEASE_MS: z.coerce.number().int().min(10_000).max(900_000).default(120_000),
   WEB_RESEARCH_API_KEY: z.string().optional(),
