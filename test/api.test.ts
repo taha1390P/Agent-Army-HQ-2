@@ -105,7 +105,8 @@ test("HQ dashboard is served at root", async () => {
   assert.match(response.headers["content-type"] ?? "", /text\/html/);
   assert.match(response.body, /AGENT ARMY/);
   assert.match(response.body, /MISSION CONTROL/);
-  assert.match(response.body, /WEB RESEARCH/);\n  assert.match(response.body, /VIDEO GENERATION/);
+  assert.match(response.body, /WEB RESEARCH/);
+  assert.match(response.body, /VIDEO GENERATION/);
 });
 
 
