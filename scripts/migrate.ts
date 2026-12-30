@@ -10,7 +10,7 @@ const client = await pool.connect();
 try {
   await client.query("BEGIN");
   await client.query("CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())");
-  for (const version of ["001_initial", "002_mission_events"]) {
+  for (const version of ["001_initial", "002_mission_events", "003_mission_jobs"]) {
     const applied = await client.query("SELECT version FROM schema_migrations WHERE version=$1", [version]);
     if (applied.rowCount === 0) {
       const sql = await readFile(resolve(process.cwd(), `db/migrations/${version}.sql`), "utf8");
