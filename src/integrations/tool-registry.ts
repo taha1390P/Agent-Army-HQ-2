@@ -3,7 +3,7 @@ import { getWebResearchStatus } from "./web-research.js";
 export interface ToolDescriptor {
   id:string; name:string; category:"research"|"media"|"automation"|"developer";
   description:string; risk:ToolRisk; status:"registered"|"not_configured"|"disabled";
-  requiresApproval:boolean; executionEnabled:false;
+  requiresApproval:boolean; executionEnabled:boolean;
 }
 export const TOOL_REGISTRY:ToolDescriptor[]=[
  {id:"web-research",name:"Web Research Connector",category:"research",description:"Search public web sources through an approved connector.",risk:"medium",status:"not_configured",requiresApproval:true,executionEnabled:false},
@@ -15,5 +15,5 @@ export const TOOL_REGISTRY:ToolDescriptor[]=[
 export const getTool=(id:string)=>TOOL_REGISTRY.find(tool=>tool.id===id);
 export function getToolRegistry(){
  const researchReady=getWebResearchStatus().configured;
- return TOOL_REGISTRY.map(tool=>tool.id==="web-research"?{...tool,status:researchReady?"registered" as const:"not_configured" as const}:tool);
+ return TOOL_REGISTRY.map(tool=>tool.id==="web-research"?{...tool,status:researchReady?"registered" as const:"not_configured" as const,executionEnabled:researchReady}:tool);
 }
