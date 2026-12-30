@@ -22,9 +22,9 @@ export interface MissionTask {
   agentId: string;
   title: string;
   status: TaskStatus;
-  output?: string;
+  output?: string | undefined;
   error?: string | undefined;
-  startedAt?: string;
+  startedAt?: string | undefined;
   finishedAt?: string | undefined;
   assignmentScore?: number;
   assignmentReason?: string;
