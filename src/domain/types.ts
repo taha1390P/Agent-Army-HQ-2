@@ -38,6 +38,16 @@ export interface Mission {
   executionMode: "live" | "mock" | "not_configured";
 }
 
+export interface MissionEvent {
+  id: string;
+  missionId: string;
+  type: "mission.created" | "mission.started" | "task.started" | "task.completed" | "task.failed" | "mission.completed" | "mission.failed";
+  message: string;
+  agentId?: string;
+  taskId?: string;
+  createdAt: string;
+}
+
 export interface CreateMissionInput {
   objective: string;
   agentIds?: string[];
