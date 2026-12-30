@@ -36,3 +36,32 @@ export function getLlmProvider(): LlmProvider | null {
   if (isMockProvider) return new MockProvider();
   return null;
 }
+
+
+export interface ProviderStatus {
+  provider: "openai-compatible" | "mock" | "not-configured";
+  configured: boolean;
+  baseUrl?: string;
+  model?: string;
+  keyPresent: boolean;
+  testable: boolean;
+}
+export function getProviderStatus(): ProviderStatus {
+  return {
+    provider: hasLiveProvider ? "openai-compatible" : isMockProvider ? "mock" : "not-configured",
+    configured: hasLiveProvider || isMockProvider,
+    ...(hasLiveProvider ? { baseUrl: env.LLM_BASE_URL, model: env.LLM_MODEL } : isMockProvider ? { model: "deterministic-mock" } : {}),
+    keyPresent: Boolean(env.LLM_API_KEY),
+    testable: hasLiveProvider || isMockProvider
+  };
+}
+export async function testProviderConnection(): Promise<{ provider: "openai-compatible" | "mock"; model: string; latencyMs: number; response: string }> {
+  const provider = getLlmProvider();
+  if (!provider) throw new Error("LLM provider is not configured.");
+  const started = Date.now();
+  const result = await provider.generate([
+    { role: "system", content: "You are a connection test. Reply with exactly: CONNECTION_OK" },
+    { role: "user", content: "Reply with exactly: CONNECTION_OK" }
+  ]);
+  return { provider: result.provider, model: result.model, latencyMs: Date.now() - started, response: result.text.slice(0, 120) };
+}
