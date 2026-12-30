@@ -12,7 +12,14 @@ const saveSchema = z.object({
   importance: z.number().int().min(1).max(5).default(3)
 });
 
-export async function registerMemoryRoutes(app: FastifyInstance): Promise<void> {\n  app.post("/api/memory/search", async (request, reply) => {\n    const parsed = z.object({ query: z.string().trim().min(2).max(1000), agentId: z.string().optional(), limit: z.number().int().min(1).max(20).default(8) }).safeParse(request.body);\n    if (!parsed.success) return reply.code(400).send({ error: "Invalid retrieval query.", details: parsed.error.flatten() });\n    if (parsed.data.agentId && !AGENTS.some(agent => agent.id === parsed.data.agentId)) return reply.code(400).send({ error: "Unknown agentId." });\n    const [shared, personal, missions] = await Promise.all([store.listMemories("shared", "shared", 100), parsed.data.agentId ? store.listMemories("agent", parsed.data.agentId, 100) : Promise.resolve([]), store.listMissions()]);\n    return retrieveKnowledge(parsed.data.query, [...shared, ...personal], missions, parsed.data.limit);\n  });
+export async function registerMemoryRoutes(app: FastifyInstance): Promise<void> {
+  app.post("/api/memory/search", async (request, reply) => {
+    const parsed = z.object({ query: z.string().trim().min(2).max(1000), agentId: z.string().optional(), limit: z.number().int().min(1).max(20).default(8) }).safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Invalid retrieval query.", details: parsed.error.flatten() });
+    if (parsed.data.agentId && !AGENTS.some(agent => agent.id === parsed.data.agentId)) return reply.code(400).send({ error: "Unknown agentId." });
+    const [shared, personal, missions] = await Promise.all([store.listMemories("shared", "shared", 100), parsed.data.agentId ? store.listMemories("agent", parsed.data.agentId, 100) : Promise.resolve([]), store.listMissions()]);
+    return retrieveKnowledge(parsed.data.query, [...shared, ...personal], missions, parsed.data.limit);
+  });
   app.get<{ Querystring: { scope?: "agent" | "shared"; scopeId?: string; limit?: string } }>("/api/memory", async (request, reply) => {
     const { scope, scopeId } = request.query;
     if (scope === "agent" && scopeId && !AGENTS.some((agent) => agent.id === scopeId)) {
