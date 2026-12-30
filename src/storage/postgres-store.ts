@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import type { AgentMemory, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, SaveMemoryInput } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, SaveMemoryInput } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 
 type MissionRow = { id:string; objective:string; status:Mission["status"]; created_at:Date|string; updated_at:Date|string; summary:string|null; error:string|null; execution_mode:Mission["executionMode"] };
@@ -102,6 +102,22 @@ class PostgresStore {
   async listMemories(scope?:AgentMemory["scope"],scopeId?:string,limit=50):Promise<AgentMemory[]>{
     const {rows}=await this.pool.query("SELECT * FROM agent_memories WHERE ($1::text IS NULL OR scope=$1) AND ($2::text IS NULL OR scope_id=$2) ORDER BY importance DESC,updated_at DESC LIMIT $3",[scope??null,scopeId??null,Math.min(100,Math.max(1,limit))]);
     return rows.map(row=>this.mapMemory(row));
+  }
+
+  async createAgentMessage(input: CreateAgentMessageInput): Promise<AgentMessage> {
+    const { rows } = await this.pool.query("INSERT INTO agent_messages(id,mission_id,sender_agent_id,recipient_agent_id,kind,subject,content,status) VALUES($1,$2,$3,$4,$5,$6,$7,'sent') RETURNING *", [randomUUID(), input.missionId ?? null, input.senderAgentId, input.recipientAgentId, input.kind, input.subject, input.content]);
+    return this.mapAgentMessage(rows[0]);
+  }
+  private mapAgentMessage(row: any): AgentMessage {
+    return { id: row.id, ...(row.mission_id ? { missionId: row.mission_id } : {}), senderAgentId: row.sender_agent_id, recipientAgentId: row.recipient_agent_id, kind: row.kind, subject: row.subject, content: row.content, status: row.status, createdAt: iso(row.created_at)!, updatedAt: iso(row.updated_at)! };
+  }
+  async listAgentMessages(agentId: string, direction: "inbox" | "sent" | "all" = "inbox", missionId?: string, limit = 50): Promise<AgentMessage[]> {
+    const { rows } = await this.pool.query("SELECT * FROM agent_messages WHERE ($1='all' OR ($1='inbox' AND recipient_agent_id=$2) OR ($1='sent' AND sender_agent_id=$2)) AND ($3::uuid IS NULL OR mission_id=$3) ORDER BY created_at DESC LIMIT $4", [direction, agentId, missionId ?? null, Math.min(100, Math.max(1, limit))]);
+    return rows.map(row => this.mapAgentMessage(row));
+  }
+  async updateAgentMessageStatus(id: string, status: AgentMessage["status"]): Promise<AgentMessage | undefined> {
+    const { rows } = await this.pool.query("UPDATE agent_messages SET status=$2,updated_at=now() WHERE id=$1 RETURNING *", [id, status]);
+    return rows[0] ? this.mapAgentMessage(rows[0]) : undefined;
   }
   async createToolApproval(input:import("../domain/types.js").CreateToolApprovalInput):Promise<import("../domain/types.js").ToolApproval>{
     const {rows}=await this.pool.query("INSERT INTO tool_approvals(id,tool_id,requested_by_agent_id,title,payload_summary,risk,status) VALUES($1,$2,$3,$4,$5,$6,'pending') RETURNING *",[randomUUID(),input.toolId,input.requestedByAgentId,input.title,input.payloadSummary,input.risk]);
