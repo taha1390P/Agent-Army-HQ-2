@@ -9,7 +9,7 @@ export function buildApp() {
   const app = Fastify({ logger: false, bodyLimit: 1_048_576 });
   app.addHook("onRequest", async (request, reply) => {
     if (!request.url.startsWith("/api/") || !env.API_AUTH_TOKEN) return;
-    const supplied = request.headers.authorization?.replace(/^Bearer\\s+/i, "") ?? "";
+    const supplied = request.headers.authorization?.replace(/^Bearer\s+/i, "") ?? "";
     const expectedHash = createHash("sha256").update(env.API_AUTH_TOKEN).digest();
     const suppliedHash = createHash("sha256").update(supplied).digest();
     if (!timingSafeEqual(expectedHash, suppliedHash)) return reply.code(401).send({ error: "Unauthorized" });
