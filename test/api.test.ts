@@ -138,3 +138,21 @@ test("tool approvals reject unknown tools and agents", async () => {
   const unknownAgent=await app.inject({method:"POST",url:"/api/approvals",payload:{toolId:"web-research",requestedByAgentId:"ghost",title:"Research sources",payloadSummary:"Search public sources for information."}});
   assert.equal(unknownAgent.statusCode,400);
 });
+
+
+test("provider status never exposes API credentials", async () => {
+  const response = await app.inject({ method:"GET", url:"/api/system/provider" });
+  assert.equal(response.statusCode,200);
+  assert.equal(typeof response.json().keyPresent,"boolean");
+  assert.ok(!JSON.stringify(response.json()).includes(process.env.LLM_API_KEY ?? "__no_key__") || !process.env.LLM_API_KEY);
+  assert.equal("apiKey" in response.json(),false);
+});
+test("provider test endpoint reports missing configuration safely", async () => {
+  const response = await app.inject({ method:"POST", url:"/api/system/provider/test" });
+  if (response.statusCode === 409) {
+    assert.equal(response.json().ok,false);
+    assert.match(response.json().error,/not configured/i);
+  } else {
+    assert.ok([200,502].includes(response.statusCode));
+  }
+});
