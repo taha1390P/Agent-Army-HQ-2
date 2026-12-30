@@ -148,7 +148,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
     const executionMode=provider?(process.env.LLM_PROVIDER==="mock"?"mock":"live"):"not_configured";
     const taskPlans=[
       {agentId:"commander",title:"Training supervisor review",brief:"Supervise a bounded skill-development exercise for "+agent.title+". Review the specialist deliverable against the stated validation criteria and distinguish verified strengths from remaining gaps.",acceptanceCriteria:["The exercise scope stays limited to the selected skill.","The final review references the supplied validation criteria.","No unsupported skill promotion is claimed."],dependsOn:[]},
-      {agentId:agent.id,title:"Practice: "+skill.skillName,brief:skill.exercise+"\n\nPractice objective: "+skill.practiceObjective+"\n\nValidation criteria:\n"+skill.validationCriteria.map((item,index)=>(index+1)+". "+item).join("\n"),acceptanceCriteria:skill.validationCriteria,dependsOn:["commander"]}
+      {agentId:agent.id,title:"Practice: "+skill.skillName,brief:skill.exercise+"\n\nPractice objective: "+skill.practiceObjective+"\n\nValidation criteria:\n"+skill.validationCriteria.map((item,index)=>(index+1)+". "+item).join("\n"),acceptanceCriteria:skill.validationCriteria,dependsOn:[]}
     ];
     const mission=await store.createMission(objective,["commander",agent.id],executionMode,{
       commander:{score:100,reason:"Independent training supervision and validation."},
