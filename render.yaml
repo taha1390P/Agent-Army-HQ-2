@@ -5,8 +5,8 @@ services:
     plan: free
     region: frankfurt
     branch: main
-    buildCommand: npm ci && npm run build && npm run db:migrate
-    startCommand: npm run start
+    buildCommand: npm install && npm run build
+    startCommand: npm run db:migrate && npm run start
     healthCheckPath: /health
     autoDeploy: false
     envVars:
