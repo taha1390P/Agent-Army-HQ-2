@@ -50,6 +50,10 @@ class MemoryStore {
     this.jobs.set(claimed.id, claimed);
     return claimed;
   }
+  async renewMissionJobLease(jobId: string, workerId: string, _leaseMs: number): Promise<void> {
+    const job = this.jobs.get(jobId);
+    if (job?.status === "running" && job.lockedBy === workerId) this.jobs.set(jobId, { ...job, lockedAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+  }
   async completeMissionJob(jobId: string, workerId: string): Promise<void> {
     const job = this.jobs.get(jobId);
     if (job?.status === "running" && job.lockedBy === workerId) {
