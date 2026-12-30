@@ -5,7 +5,7 @@
   "description": "Provider-agnostic multi-agent orchestration platform",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "dev": "tsx watch src/server.ts",
