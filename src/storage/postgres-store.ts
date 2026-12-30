@@ -81,6 +81,7 @@ class PostgresStore {
       return this.mapJob(claimed.rows[0]);
     }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
   }
+  async renewMissionJobLease(jobId:string,workerId:string,_leaseMs:number):Promise<void>{await this.pool.query("UPDATE mission_jobs SET locked_at=now(),updated_at=now() WHERE id=$1 AND status='running' AND locked_by=$2",[jobId,workerId]);}
   async completeMissionJob(jobId:string,workerId:string):Promise<void>{
     await this.pool.query("UPDATE mission_jobs SET status='completed',locked_at=NULL,locked_by=NULL,updated_at=now() WHERE id=$1 AND status='running' AND locked_by=$2",[jobId,workerId]);
   }
