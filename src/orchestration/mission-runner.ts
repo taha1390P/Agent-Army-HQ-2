@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { getAgent } from "../agents/registry.js";
 import type { Mission, MissionTask } from "../domain/types.js";
 import { getLlmProvider } from "../providers/llm.js";
@@ -43,7 +42,7 @@ export async function runMission(missionId: string): Promise<void> {
     store.updateMission(missionId, { status: "failed", error: "LLM provider is not configured. Configure LLM_PROVIDER, LLM_API_KEY, and LLM_MODEL before running missions." });
     return;
   }
-  store.updateMission(missionId, { status: "running", error: undefined });
+  store.updateMission(missionId, { status: "running" });
   await runPool(mission);
   const finished = store.getMission(missionId);
   if (!finished) return;
@@ -58,5 +57,3 @@ export async function runMission(missionId: string): Promise<void> {
   ].join("\n");
   store.updateMission(missionId, { status: failed.length === finished.tasks.length ? "failed" : "completed", summary });
 }
-
-export function newMissionId(): string { return randomUUID(); }
