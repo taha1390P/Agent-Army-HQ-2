@@ -2,7 +2,6 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { AGENTS } from "../agents/registry.js";
 import { getLlmProvider } from "../providers/llm.js";
-import { runMission } from "../orchestration/mission-runner.js";
 import { store } from "../storage/memory-store.js";
 
 const createSchema = z.object({
@@ -44,7 +43,7 @@ export async function registerMissionRoutes(app: FastifyInstance): Promise<void>
     if (!mission) return reply.code(404).send({ error: "Mission not found" });
     if (mission.status === "running") return reply.code(409).send({ error: "Mission is already running" });
     if (!getLlmProvider()) return reply.code(503).send({ error: "LLM provider not configured", required: ["LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL"] });
-    void runMission(mission.id);
-    return reply.code(202).send({ missionId: mission.id, status: "running", message: "Mission execution started." });
+    await store.enqueueMissionJob(mission.id);
+    return reply.code(202).send({ missionId: mission.id, status: "queued", message: "Mission added to the background worker queue." });
   });
 }
