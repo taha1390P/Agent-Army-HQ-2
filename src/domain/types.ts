@@ -132,3 +132,16 @@ export interface CreateAgentMessageInput {
   subject: string;
   content: string;
 }
+
+export type QualityVerdict = "pass" | "revise" | "fail";
+export interface QualityReview {
+  id: string;
+  missionId: string;
+  taskId: string;
+  agentId: string;
+  score: number;
+  verdict: QualityVerdict;
+  flags: string[];
+  summary: string;
+  createdAt: string;
+}
