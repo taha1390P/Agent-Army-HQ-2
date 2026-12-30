@@ -1,0 +1,40 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { AGENTS } from "../agents/registry.js";
+import { store } from "../storage/memory-store.js";
+
+const saveSchema = z.object({
+  scope: z.enum(["agent", "shared"]),
+  scopeId: z.string().trim().min(1).max(80),
+  key: z.string().trim().min(1).max(160),
+  content: z.string().trim().min(1).max(8000),
+  importance: z.number().int().min(1).max(5).default(3)
+});
+
+export async function registerMemoryRoutes(app: FastifyInstance): Promise<void> {
+  app.get<{ Querystring: { scope?: "agent" | "shared"; scopeId?: string; limit?: string } }>("/api/memory", async (request, reply) => {
+    const { scope, scopeId } = request.query;
+    if (scope === "agent" && scopeId && !AGENTS.some((agent) => agent.id === scopeId)) {
+      return reply.code(400).send({ error: "Unknown agent scopeId." });
+    }
+    if (scope === "shared" && scopeId && scopeId !== "shared") {
+      return reply.code(400).send({ error: "Shared memory scopeId must be 'shared'." });
+    }
+    const limit = Math.min(100, Math.max(1, Number(request.query.limit) || 50));
+    return { memories: await store.listMemories(scope, scopeId, limit) };
+  });
+
+  app.post("/api/memory", async (request, reply) => {
+    const parsed = saveSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Invalid memory payload", details: parsed.error.flatten() });
+    const input = parsed.data;
+    if (input.scope === "agent" && !AGENTS.some((agent) => agent.id === input.scopeId)) {
+      return reply.code(400).send({ error: "Unknown agent scopeId." });
+    }
+    if (input.scope === "shared" && input.scopeId !== "shared") {
+      return reply.code(400).send({ error: "Shared memory scopeId must be 'shared'." });
+    }
+    const memory = await store.saveMemory(input);
+    return reply.code(201).send({ memory });
+  });
+}
