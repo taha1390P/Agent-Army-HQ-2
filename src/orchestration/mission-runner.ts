@@ -96,14 +96,43 @@ async function executeTask(mission: Mission, task: MissionTask): Promise<void> {
   }
 }
 
-async function runPool(mission: Mission, tasks: MissionTask[]): Promise<void> {
-  const queue = [...tasks];
-  await Promise.all(Array.from({ length: Math.min(MAX_CONCURRENCY, queue.length) }, async () => {
-    while (queue.length) {
-      const task = queue.shift();
-      if (task) await executeTask(mission, task);
+async function runDependencyPool(mission: Mission): Promise<void> {
+  const taskIds = new Set(mission.tasks.map(task => task.id));
+  const pending = new Set(mission.tasks.filter(task => task.agentId !== "commander" && task.status !== "completed" && task.status !== "failed").map(task => task.id));
+  while (pending.size) {
+    const current = await store.getMission(mission.id);
+    if (!current) throw new Error("Mission disappeared during dependency scheduling.");
+    const byId = new Map(current.tasks.map(task => [task.id, task]));
+    const blocked = [...pending].map(id => byId.get(id)!).filter(task =>
+      (task.dependencyIds ?? []).some(dependencyId => taskIds.has(dependencyId) && byId.get(dependencyId)?.status === "failed")
+    );
+    for (const task of blocked) {
+      const failedDependency = (task.dependencyIds ?? []).map(id => byId.get(id)).find(item => item?.status === "failed");
+      const message = "Blocked because prerequisite task " + (failedDependency?.title ?? "unknown") + " failed.";
+      await store.updateTask(mission.id, task.id, { status: "failed", error: message, finishedAt: new Date().toISOString() });
+      await store.addEvent(mission.id, { type: "task.failed", message, agentId: task.agentId, taskId: task.id });
+      pending.delete(task.id);
     }
-  }));
+    const refreshed = await store.getMission(mission.id);
+    if (!refreshed) throw new Error("Mission disappeared during dependency scheduling.");
+    const refreshedById = new Map(refreshed.tasks.map(task => [task.id, task]));
+    const ready = [...pending].map(id => refreshedById.get(id)!).filter(task =>
+      (task.dependencyIds ?? []).every(dependencyId => !taskIds.has(dependencyId) || refreshedById.get(dependencyId)?.status === "completed")
+    );
+    if (!ready.length) {
+      if (!pending.size) break;
+      for (const id of pending) {
+        const task = refreshedById.get(id)!;
+        const message = "Blocked because the dependency graph contains an unresolved prerequisite or cycle.";
+        await store.updateTask(mission.id, id, { status: "failed", error: message, finishedAt: new Date().toISOString() });
+        await store.addEvent(mission.id, { type: "task.failed", message, agentId: task.agentId, taskId: id });
+      }
+      break;
+    }
+    const wave = ready.slice(0, MAX_CONCURRENCY);
+    await Promise.all(wave.map(task => executeTask(refreshed, task)));
+    for (const task of wave) pending.delete(task.id);
+  }
 }
 
 async function runCommander(missionId: string, objective: string, task: MissionTask): Promise<void> {
@@ -155,7 +184,7 @@ export async function runMission(missionId: string): Promise<void> {
   await store.addEvent(missionId, { type: "mission.started", message: "Mission execution started." });
   const commanderTask = mission.tasks.find((task) => task.agentId === "commander");
   const unfinishedSpecialists = mission.tasks.some((task) => task.agentId !== "commander" && task.status !== "completed");
-  await runPool(mission, mission.tasks.filter((task) => task.agentId !== "commander" && task.status !== "completed"));
+  await runDependencyPool(mission);
   if (commanderTask && (commanderTask.status !== "completed" || unfinishedSpecialists)) await runCommander(missionId, mission.objective, commanderTask);
   const finished = await store.getMission(missionId);
   if (!finished) return;

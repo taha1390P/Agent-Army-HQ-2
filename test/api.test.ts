@@ -6,6 +6,7 @@ import { assessReport } from "../src/quality/assessor.js";
 import { buildPerformanceAnalytics } from "../src/analytics/performance.js";
 import { allocateAgents } from "../src/orchestration/allocator.js";
 import { AGENTS } from "../src/agents/registry.js";
+import { attachTaskDependencies, getDependencyWaves } from "../src/orchestration/dependency-graph.js";
 
 const app = await buildApp();
 after(async () => { await app.close(); });
@@ -382,4 +383,22 @@ test("mission creation supports explicit all and manual team selection",async()=
  const manual=await app.inject({method:"POST",url:"/api/missions",payload:{objective:"Use a manually selected engineering team.",selectionMode:"manual",agentIds:["developer","tester"]}});
  assert.equal(manual.statusCode,201);assert.deepEqual(manual.json().mission.tasks.map((t:{agentId:string})=>t.agentId),["commander","developer","tester"]);
  assert.equal((await app.inject({method:"POST",url:"/api/missions",payload:{objective:"Manual mode without a team list.",selectionMode:"manual"}})).statusCode,400);
+});
+
+test("dependency graph orders engineering work and puts Commander last", () => {
+  const tasks = attachTaskDependencies(["commander","developer","architect","tester","reviewer","qa-monitor"].map(agentId => ({id:"task-"+agentId,agentId,title:agentId,status:"queued" as const})));
+  const byAgent = new Map(tasks.map(task => [task.agentId,task]));
+  assert.deepEqual(byAgent.get("developer")?.dependencyIds,["task-architect"]);
+  assert.deepEqual(byAgent.get("tester")?.dependencyIds,["task-developer"]);
+  assert.deepEqual(byAgent.get("reviewer")?.dependencyIds,["task-developer"]);
+  assert.deepEqual(new Set(byAgent.get("qa-monitor")?.dependencyIds),new Set(["task-reviewer","task-tester"]));
+  assert.equal(byAgent.get("commander")?.dependencyIds?.length,5);
+  const waves = getDependencyWaves(tasks);
+  assert.ok(waves.findIndex(wave=>wave.includes("task-architect")) < waves.findIndex(wave=>wave.includes("task-developer")));
+  assert.ok(waves.at(-1)?.includes("task-commander"));
+});
+test("dependency graph handles omitted specialists and rejects cycles", () => {
+  const tasks = attachTaskDependencies(["commander","tester"].map(agentId => ({id:"id-"+agentId,agentId,title:agentId,status:"queued" as const})));
+  assert.deepEqual(tasks.find(task=>task.agentId==="tester")?.dependencyIds,[]);
+  assert.throws(()=>getDependencyWaves([{id:"a",agentId:"a",title:"A",status:"queued",dependencyIds:["b"]},{id:"b",agentId:"b",title:"B",status:"queued",dependencyIds:["a"]}]),/cycle/i);
 });

@@ -134,3 +134,8 @@ The tool registry declares web research, image generation, video generation, wor
 ## Stage 18: Explainable smart agent allocation
 
 Missions default to `selectionMode: "auto"` when no `agentIds` are supplied. The deterministic allocator matches the objective against specialist capability profiles, adjusts ranking with historical performance (confidence-weighted) and current runtime availability, and selects up to six specialists plus Commander. Each selected task stores an assignment score/reason. Use `selectionMode: "all"` to include all 15 roles or `selectionMode: "manual"` with `agentIds` to choose a fixed team. Run migration `010_smart_agent_allocation` before deploying this version. Allocation is explainable heuristic routing, not autonomous LLM planning.
+
+
+## Stage 19: Dependency-aware task execution
+
+Mission creation now persists an explicit dependency graph for each task. Engineering dependencies ensure that Developer waits for Architect, Tester and Reviewer wait for Developer, and QA Monitor waits for both review and testing. Data and writing tasks can wait for research, media can wait for image creation, and Commander is linked to every specialist task. The worker executes ready tasks in bounded waves, blocks downstream work after a prerequisite fails, and records the reason in mission events. Run migration `011_task_dependencies` before deploying. This is deterministic workflow orchestration, not dynamic model-generated planning.

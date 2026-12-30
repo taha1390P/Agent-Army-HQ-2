@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
+import { attachTaskDependencies } from "../orchestration/dependency-graph.js";
 
 class MemoryStore {
   private readonly agents = new Map<string, AgentRecord>(AGENTS.map((agent) => [agent.id, { ...agent, status: "idle" }]));
@@ -22,9 +23,9 @@ class MemoryStore {
   }
   async createMission(objective: string, agentIds: string[], executionMode: Mission["executionMode"], assignments: Record<string, AgentAssignment> = {}): Promise<Mission> {
     const now = new Date().toISOString();
-    const tasks: MissionTask[] = agentIds.map((agentId) => ({
+    const tasks: MissionTask[] = attachTaskDependencies(agentIds.map((agentId) => ({
       id: randomUUID(), agentId, title: this.agents.get(agentId)?.title ?? agentId, status: "queued", ...(assignments[agentId]?.score !== undefined ? { assignmentScore: assignments[agentId].score } : {}), ...(assignments[agentId]?.reason ? { assignmentReason: assignments[agentId].reason } : {})
-    }));
+    })));
     const mission: Mission = { id: randomUUID(), objective, status: "queued", createdAt: now, updatedAt: now, tasks, executionMode };
     this.missions.set(mission.id, mission);
     await this.addEvent(mission.id, { type: "mission.created", message: "Mission created and queued." });
