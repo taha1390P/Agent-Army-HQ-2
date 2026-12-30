@@ -236,3 +236,57 @@ test("video generation requires an approved exact prompt", async () => {
   assert.equal(mismatch.statusCode, 403);
   assert.equal((await store.getToolApproval(approval.id))?.status, "approved");
 });
+
+
+test("agents can exchange direct messages and mark them read", async () => {
+  const sent = await app.inject({
+    method: "POST",
+    url: "/api/messages",
+    payload: {
+      senderAgentId: "researcher",
+      recipientAgentId: "architect",
+      kind: "handoff",
+      subject: "Research findings ready",
+      content: "Review these findings before finalizing the architecture."
+    }
+  });
+  assert.equal(sent.statusCode, 201);
+  const messageId = sent.json().message.id;
+  const inbox = await app.inject({ method: "GET", url: "/api/agents/architect/messages" });
+  assert.ok(inbox.json().messages.some((message: { id: string }) => message.id === messageId));
+  const read = await app.inject({ method: "PATCH", url: "/api/messages/" + messageId, payload: { status: "read" } });
+  assert.equal(read.statusCode, 200);
+  assert.equal(read.json().message.status, "read");
+});
+
+test("agent broadcasts fan out to all other registered agents", async () => {
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/messages",
+    payload: {
+      senderAgentId: "commander",
+      recipientAgentId: "architect",
+      kind: "broadcast",
+      subject: "Mission coordination update",
+      content: "Please synchronize your specialist findings."
+    }
+  });
+  assert.equal(response.statusCode, 201);
+  assert.equal(response.json().deliveredTo, 14);
+  assert.equal(response.json().messages.length, 14);
+});
+
+test("agent messages reject unknown agents and self-messaging", async () => {
+  const unknown = await app.inject({
+    method: "POST",
+    url: "/api/messages",
+    payload: { senderAgentId: "ghost", recipientAgentId: "commander", kind: "question", subject: "Invalid sender", content: "This should be rejected." }
+  });
+  assert.equal(unknown.statusCode, 400);
+  const self = await app.inject({
+    method: "POST",
+    url: "/api/messages",
+    payload: { senderAgentId: "commander", recipientAgentId: "commander", kind: "question", subject: "Self message", content: "This should be rejected." }
+  });
+  assert.equal(self.statusCode, 400);
+});
