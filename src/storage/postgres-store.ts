@@ -19,7 +19,7 @@ class PostgresStore {
     CREATE TABLE IF NOT EXISTS agent_runtime (agent_id TEXT PRIMARY KEY, status TEXT NOT NULL CHECK(status IN ('idle','working','disabled')), updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
     CREATE TABLE IF NOT EXISTS mission_events (id UUID PRIMARY KEY, mission_id UUID NOT NULL REFERENCES missions(id) ON DELETE CASCADE, type TEXT NOT NULL, message TEXT NOT NULL, agent_id TEXT, task_id UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
     CREATE INDEX IF NOT EXISTS mission_events_mission_created_idx ON mission_events(mission_id, created_at);
-    CREATE TABLE IF NOT EXISTS tool_approvals (id UUID PRIMARY KEY, tool_id TEXT NOT NULL, requested_by_agent_id TEXT NOT NULL, title TEXT NOT NULL, payload_summary TEXT NOT NULL, risk TEXT NOT NULL CHECK(risk IN ('low','medium','high','critical')), status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','expired')), decision_note TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+    CREATE TABLE IF NOT EXISTS tool_approvals (id UUID PRIMARY KEY, tool_id TEXT NOT NULL, requested_by_agent_id TEXT NOT NULL, title TEXT NOT NULL, payload_summary TEXT NOT NULL, risk TEXT NOT NULL CHECK(risk IN ('low','medium','high','critical')), status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','expired','executed')), decision_note TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
     CREATE INDEX IF NOT EXISTS tool_approvals_status_created_idx ON tool_approvals(status, created_at DESC);`);
     for(const agent of AGENTS) await this.pool.query("INSERT INTO agent_runtime(agent_id,status) VALUES($1,'idle') ON CONFLICT(agent_id) DO NOTHING",[agent.id]);
   }
@@ -113,6 +113,14 @@ class PostgresStore {
   async listToolApprovals(status?:import("../domain/types.js").ToolApprovalStatus):Promise<import("../domain/types.js").ToolApproval[]>{
     const {rows}=await this.pool.query("SELECT * FROM tool_approvals WHERE ($1::text IS NULL OR status=$1) ORDER BY created_at DESC LIMIT 200",[status??null]);
     return rows.map(row=>this.mapToolApproval(row));
+  }
+  async getToolApproval(id:string):Promise<import("../domain/types.js").ToolApproval|undefined>{
+    const {rows}=await this.pool.query("SELECT * FROM tool_approvals WHERE id=$1",[id]);
+    return rows[0]?this.mapToolApproval(rows[0]):undefined;
+  }
+  async consumeToolApproval(id:string):Promise<import("../domain/types.js").ToolApproval|undefined>{
+    const {rows}=await this.pool.query("UPDATE tool_approvals SET status='executed',updated_at=now() WHERE id=$1 AND status='approved' RETURNING *",[id]);
+    return rows[0]?this.mapToolApproval(rows[0]):undefined;
   }
   async decideToolApproval(id:string,status:"approved"|"rejected",decisionNote?:string):Promise<import("../domain/types.js").ToolApproval|undefined>{
     const {rows}=await this.pool.query("UPDATE tool_approvals SET status=$2,decision_note=$3,updated_at=now() WHERE id=$1 AND status='pending' RETURNING *",[id,status,decisionNote??null]);
