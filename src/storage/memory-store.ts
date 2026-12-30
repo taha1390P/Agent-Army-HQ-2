@@ -33,7 +33,7 @@ class MemoryStore {
     let job: MissionJob;
     if (existing) {
       const { lockedAt: _lockedAt, lockedBy: _lockedBy, lastError: _lastError, ...rest } = existing;
-      job = { ...rest, status: "queued", availableAt: now, updatedAt: now };
+      job = { ...rest, status: "queued", attempts: existing.status === "running" ? existing.attempts : 0, availableAt: now, updatedAt: now };
     } else {
       job = { id: randomUUID(), missionId, status: "queued", attempts: 0, maxAttempts, availableAt: now, createdAt: now, updatedAt: now };
     }
