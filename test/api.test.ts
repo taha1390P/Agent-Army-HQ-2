@@ -7,6 +7,7 @@ import { buildPerformanceAnalytics } from "../src/analytics/performance.js";
 import { buildAgentReputation } from "../src/analytics/reputation.js";
 import { buildAgentSpecialization } from "../src/analytics/specialization.js";
 import { buildKnowledgeGraph } from "../src/analytics/knowledge-graph.js";
+import { retrieveKnowledge } from "../src/analytics/semantic-retrieval.js";
 import { allocateAgents } from "../src/orchestration/allocator.js";
 import { AGENTS } from "../src/agents/registry.js";
 import { attachTaskDependencies, getDependencyWaves } from "../src/orchestration/dependency-graph.js";
@@ -454,4 +455,35 @@ test("knowledge graph API validates limits and returns graph summary", async () 
   assert.equal(typeof response.json().summary.nodes, "number");
   assert.ok(Array.isArray(response.json().nodes));
   assert.ok(Array.isArray(response.json().edges));
+});
+
+test("hybrid knowledge retrieval expands Persian and English concepts", () => {
+  const memories = [{ id:"m1", scope:"shared" as const, scopeId:"shared", key:"security:review", content:"Authentication and authorization controls must be checked before deployment.", importance:5, createdAt:"2026-01-01T00:00:00.000Z", updatedAt:"2026-01-02T00:00:00.000Z" }];
+  const result = retrieveKnowledge("بررسی امنیت و احراز هویت", memories, [], 5);
+  assert.equal(result.results.length, 1);
+  assert.equal(result.results[0].id, "m1");
+  assert.ok(result.results[0].score > 0);
+  assert.equal(result.method, "hybrid-lexical-v1");
+  assert.match(result.disclaimer, /not vector-embedding/i);
+});
+
+test("retrieval includes completed task reports but excludes unfinished tasks", () => {
+  const mission = { id:"mission-r", objective:"Review database performance", status:"completed" as const, createdAt:"2026-01-01T00:00:00.000Z", updatedAt:"2026-01-02T00:00:00.000Z", executionMode:"mock" as const, tasks:[
+    { id:"task-done", agentId:"developer", title:"Database optimization", status:"completed" as const, output:"Postgres indexes improved query performance and reduced latency." },
+    { id:"task-running", agentId:"developer", title:"Database secrets", status:"running" as const, output:"Database password is not available." }
+  ] };
+  const result = retrieveKnowledge("database performance", [], [mission], 10);
+  assert.equal(result.results.length, 1);
+  assert.equal(result.results[0].id, "task-done");
+  assert.equal(result.results[0].evidence, "completed_task_report");
+});
+
+test("memory search API validates input and returns ranked results", async () => {
+  const bad = await app.inject({ method:"POST", url:"/api/memory/search", payload:{ query:"x" } });
+  assert.equal(bad.statusCode,400);
+  const saved = await app.inject({ method:"POST", url:"/api/memory", payload:{ scope:"shared", scopeId:"shared", key:"test:semantic-search", content:"Security authentication and access control checklist.", importance:5 } });
+  assert.equal(saved.statusCode,201);
+  const response = await app.inject({ method:"POST", url:"/api/memory/search", payload:{ query:"امنیت احراز هویت", limit:5 } });
+  assert.equal(response.statusCode,200);
+  assert.ok(response.json().results.some((item:{id:string})=>item.id===saved.json().memory.id));
 });

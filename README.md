@@ -173,3 +173,11 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - QA pass/fail evidence is attached to contribution links. Mixed outcomes remain visible for human review; the graph does not claim that lexical similarity proves a fact or a causal relationship.
 - The HQ dashboard shows graph counts and the strongest evidence connections. The graph is computed from existing mission history, so no additional database migration is required.
 - Concept extraction is lexical and intentionally conservative. This stage does not create embeddings, infer semantic equivalence, or autonomously resolve contradictory claims.
+
+
+## Stage 26 — Hybrid Knowledge Retrieval
+
+- `POST /api/memory/search` searches shared memory, optional agent-private memory, and completed task reports.
+- Ranking combines exact token overlap, bilingual Persian/English concept aliases, memory importance, and recency. Results include evidence type, source identifiers, score, and an explicit method disclaimer.
+- Unfinished task reports are excluded. Agent-private memories are included only when a valid `agentId` is supplied.
+- This is a deterministic hybrid lexical retriever, not a vector database or embedding model. Semantic embeddings can be added later when a compatible embedding provider and model are configured.
