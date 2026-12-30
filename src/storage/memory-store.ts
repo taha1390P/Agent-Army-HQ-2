@@ -8,6 +8,7 @@ class MemoryStore {
   private readonly events = new Map<string, MissionEvent[]>();
   private readonly jobs = new Map<string, MissionJob>();
   private readonly memories = new Map<string, AgentMemory>();
+  private readonly approvals = new Map<string, import('../domain/types.js').ToolApproval>();
 
   async initialize(): Promise<void> {}
   async listAgents(): Promise<AgentRecord[]> { return [...this.agents.values()]; }
@@ -87,6 +88,22 @@ class MemoryStore {
   }
   async listMemories(scope?: AgentMemory["scope"], scopeId?: string, limit = 50): Promise<AgentMemory[]> {
     return [...this.memories.values()].filter((memory) => (!scope || memory.scope === scope) && (!scopeId || memory.scopeId === scopeId)).sort((a, b) => b.importance - a.importance || b.updatedAt.localeCompare(a.updatedAt)).slice(0, Math.min(100, Math.max(1, limit)));
+  }
+  async createToolApproval(input: import("../domain/types.js").CreateToolApprovalInput): Promise<import("../domain/types.js").ToolApproval> {
+    const now = new Date().toISOString();
+    const approval = { id: randomUUID(), ...input, status: "pending" as const, createdAt: now, updatedAt: now };
+    this.approvals.set(approval.id, approval);
+    return approval;
+  }
+  async listToolApprovals(status?: import("../domain/types.js").ToolApprovalStatus): Promise<import("../domain/types.js").ToolApproval[]> {
+    return [...this.approvals.values()].filter(item => !status || item.status === status).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  async decideToolApproval(id: string, status: "approved" | "rejected", decisionNote?: string): Promise<import("../domain/types.js").ToolApproval | undefined> {
+    const current = this.approvals.get(id);
+    if (!current || current.status !== "pending") return undefined;
+    const updated = { ...current, status, ...(decisionNote ? { decisionNote } : {}), updatedAt: new Date().toISOString() };
+    this.approvals.set(id, updated);
+    return updated;
   }
   async listMissions(): Promise<Mission[]> { return [...this.missions.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
   async updateMission(id: string, patch: Partial<Mission>): Promise<Mission> {
