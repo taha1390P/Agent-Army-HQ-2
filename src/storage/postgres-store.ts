@@ -40,7 +40,7 @@ class PostgresStore {
   }
   async listEvents(missionId:string):Promise<MissionEvent[]>{
     const {rows}=await this.pool.query("SELECT id,mission_id,type,message,agent_id,task_id,created_at FROM mission_events WHERE mission_id=$1 ORDER BY created_at ASC",[missionId]);
-    return rows.map(row=>({id:row.id,missionId:row.mission_id,type:row.type,message:row.message,agentId:row.agent_id??undefined,taskId:row.task_id??undefined,createdAt:iso(row.created_at)!}));
+    return rows.map(row=>({id:row.id,missionId:row.mission_id,type:row.type,message:row.message,...(row.agent_id ? {agentId:row.agent_id} : {}),...(row.task_id ? {taskId:row.task_id} : {}),createdAt:iso(row.created_at)!}));
   }
   async getMission(id:string):Promise<Mission|undefined>{const {rows}=await this.pool.query<MissionRow>("SELECT * FROM missions WHERE id=$1",[id]);return rows[0]?this.hydrate(rows[0]):undefined;}
   async listMissions():Promise<Mission[]>{const {rows}=await this.pool.query<MissionRow>("SELECT * FROM missions ORDER BY created_at DESC LIMIT 200");return Promise.all(rows.map(row=>this.hydrate(row)));}
