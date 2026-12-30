@@ -98,6 +98,14 @@ class MemoryStore {
   async listToolApprovals(status?: import("../domain/types.js").ToolApprovalStatus): Promise<import("../domain/types.js").ToolApproval[]> {
     return [...this.approvals.values()].filter(item => !status || item.status === status).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
   }
+  async getToolApproval(id: string): Promise<import("../domain/types.js").ToolApproval | undefined> { return this.approvals.get(id); }
+  async consumeToolApproval(id: string): Promise<import("../domain/types.js").ToolApproval | undefined> {
+    const current = this.approvals.get(id);
+    if (!current || current.status !== "approved") return undefined;
+    const updated = { ...current, status: "executed" as const, updatedAt: new Date().toISOString() };
+    this.approvals.set(id, updated);
+    return updated;
+  }
   async decideToolApproval(id: string, status: "approved" | "rejected", decisionNote?: string): Promise<import("../domain/types.js").ToolApproval | undefined> {
     const current = this.approvals.get(id);
     if (!current || current.status !== "pending") return undefined;
