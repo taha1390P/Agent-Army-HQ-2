@@ -10,7 +10,7 @@ const iso=(value:Date|string|null|undefined)=>value?new Date(value).toISOString(
 class PostgresStore {
   private readonly pool:Pool;
   private readonly agents=new Map<string,AgentRecord>(AGENTS.map(agent=>[agent.id,{...agent,status:"idle"}]));
-  constructor(connectionString:string){this.pool=new Pool({connectionString, max:10, idleTimeoutMillis:30_000, connectionTimeoutMillis:8_000, ssl:connectionString.includes("sslmode=require")?{rejectUnauthorized:false}:undefined});}
+  constructor(connectionString:string){this.pool=new Pool({connectionString, max:10, idleTimeoutMillis:30_000, connectionTimeoutMillis:8_000});}
   async initialize():Promise<void>{
     await this.pool.query(`CREATE TABLE IF NOT EXISTS missions (id UUID PRIMARY KEY, objective TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('queued','running','completed','failed')), created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL, summary TEXT, error TEXT, execution_mode TEXT NOT NULL CHECK(execution_mode IN ('live','mock','not_configured')));
     CREATE TABLE IF NOT EXISTS mission_tasks (id UUID PRIMARY KEY, mission_id UUID NOT NULL REFERENCES missions(id) ON DELETE CASCADE, agent_id TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('queued','running','completed','failed')), output TEXT, error TEXT, started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ);
