@@ -20,7 +20,7 @@ Optional capabilities:
 ## Deployment sequence
 
 1. Install dependencies with Node.js 22: `npm ci` when a lockfile is present, otherwise `npm install`.
-2. Run `npm run typecheck`, `npm test`, and `npm run build`.
+2. Run `npm run typecheck`, `npm test`, `npm run test:smoke`, and `npm run build`.
 3. Configure PostgreSQL and verify network access.
 4. Run `npm run db:migrate` before deploying the new application version.
 5. Start with `npm start`. The HTTP service starts first, then its background mission worker.
