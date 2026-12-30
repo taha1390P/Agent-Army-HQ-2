@@ -98,3 +98,11 @@ test("agent memory API rejects unknown agent scopes", async () => {
   });
   assert.equal(response.statusCode, 400);
 });
+
+test("HQ dashboard is served at root", async () => {
+  const response = await app.inject({ method: "GET", url: "/" });
+  assert.equal(response.statusCode, 200);
+  assert.match(response.headers["content-type"] ?? "", /text\/html/);
+  assert.match(response.body, /AGENT ARMY/);
+  assert.match(response.body, /MISSION CONTROL/);
+});
