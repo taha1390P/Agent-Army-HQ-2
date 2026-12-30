@@ -156,3 +156,33 @@ test("provider test endpoint reports missing configuration safely", async () => 
     assert.ok([200,502].includes(response.statusCode));
   }
 });
+
+test("research status is safe and reports configuration without credentials", async () => {
+  const response = await app.inject({ method: "GET", url: "/api/research/status" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().provider, "tavily");
+  assert.equal(typeof response.json().configured, "boolean");
+  assert.equal("apiKey" in response.json(), false);
+  assert.equal("secret" in response.json(), false);
+});
+
+test("research endpoint validates requests before attempting a provider call", async () => {
+  const response = await app.inject({ method: "POST", url: "/api/research/search", payload: { query: "x", approvalId: "not-a-uuid" } });
+  assert.equal(response.statusCode, 400);
+});
+
+test("approved web research permissions are atomically consumed once", async () => {
+  const created = await store.createToolApproval({
+    toolId: "web-research",
+    requestedByAgentId: "researcher",
+    title: "One-time research approval",
+    payloadSummary: "Compare public sources about renewable energy storage.",
+    risk: "medium"
+  });
+  const approved = await store.decideToolApproval(created.id, "approved", "Exact query approved.");
+  assert.equal(approved?.status, "approved");
+  const consumed = await store.consumeToolApproval(created.id);
+  assert.equal(consumed?.status, "executed");
+  assert.equal(await store.consumeToolApproval(created.id), undefined);
+  assert.equal((await store.getToolApproval(created.id))?.status, "executed");
+});
