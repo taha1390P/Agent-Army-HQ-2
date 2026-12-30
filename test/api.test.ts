@@ -318,15 +318,15 @@ test("quality review API evaluates completed mission reports and lists persisted
 });
 
 test("performance analytics ranks agents using recorded task and QA data", async () => {
-  const mission = await store.createMission("Collect enough structured data to evaluate specialist performance.", ["writer", "commander"], "mock");
-  const task = mission.tasks.find(item => item.agentId === "writer");
+  const mission = await store.createMission("Collect enough structured data to evaluate specialist performance.", ["architect", "commander"], "mock");
+  const task = mission.tasks.find(item => item.agentId === "architect");
   assert.ok(task);
   await store.updateTask(mission.id, task!.id, { status: "completed", output: "A completed report with measurable output." });
   const assessment = assessReport("This is a detailed report that describes the task outcome, assumptions and limitations. It contains enough context for a reviewer to understand the result and decide what should happen next.");
-  await store.createQualityReview({ missionId: mission.id, taskId: task!.id, agentId: "writer", score: 90, verdict: "pass", flags: [], summary: "Strong structural quality." });
+  await store.createQualityReview({ missionId: mission.id, taskId: task!.id, agentId: "architect", score: 90, verdict: "pass", flags: [], summary: "Strong structural quality." });
   const response = await app.inject({ method: "GET", url: "/api/analytics/agents" });
   assert.equal(response.statusCode, 200);
-  const writer = response.json().agents.find((agent: { agentId: string }) => agent.agentId === "writer");
+  const writer = response.json().agents.find((agent: { agentId: string }) => agent.agentId === "architect");
   assert.equal(writer.completedTasks, 1);
   assert.equal(writer.reviews, 1);
   assert.equal(writer.averageQuality, 90);
