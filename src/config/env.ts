@@ -16,6 +16,7 @@ const schema = z.object({
   WEB_RESEARCH_API_KEY: z.string().optional(),
   REPLICATE_API_TOKEN: z.string().optional(),
   REPLICATE_IMAGE_MODEL: z.string().regex(/^[a-z0-9-]+\/[a-z0-9-]+$/i).default("black-forest-labs/flux-schnell"),
+  REPLICATE_VIDEO_MODEL: z.string().regex(/^[a-z0-9-]+\/[a-z0-9-]+$/i).default("minimax/video-01"),
   WEB_RESEARCH_BASE_URL: z.string().url().refine((value) => new URL(value).protocol === "https:", "Research endpoint must use HTTPS").default("https://api.tavily.com/search"),
 });
 
