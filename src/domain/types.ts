@@ -189,3 +189,7 @@ export interface ResourceUsage {
  estimatedTokens:number; latencyMs:number|null; costUsd:number|null; error?:string; createdAt:string; completedAt?:string;
 }
 export interface CreateResourceUsageInput { missionId:string; taskId:string; agentId:string; provider:"openai-compatible"|"mock"; model:string; estimatedTokens:number; }
+
+export type SecurityRole="admin"|"read_only"|"agent"|"anonymous";
+export interface SecurityActor { role:SecurityRole; id:string; }
+export interface SecurityAuditEvent { id:string; actorRole:SecurityRole; actorId:string; method:string; path:string; statusCode:number; ip:string; createdAt:string; }

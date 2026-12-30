@@ -21,9 +21,51 @@ import { attachTaskDependencies, getDependencyWaves } from "../src/orchestration
 import { validateMissionPlan } from "../src/orchestration/mission-planner.js";
 import { planAdaptiveActions } from "../src/orchestration/adaptive-controller.js";
 import { extractDebateConfidence } from "../src/orchestration/debate-engine.js";
+import { canAccessPath, canAgentUseTool, withinRateLimit } from "../src/security/access-control.js";
 
 const app = await buildApp();
 after(async () => { await app.close(); });
+
+test("security roles enforce least-privilege route and memory access",()=>{
+ const admin={role:"admin" as const,id:"operator"},reader={role:"read_only" as const,id:"reader"},agent={role:"agent" as const,id:"researcher"};
+ assert.equal(canAccessPath(reader,"GET","/api/missions"),true);
+ assert.equal(canAccessPath(reader,"POST","/api/missions"),false);
+ assert.equal(canAccessPath(reader,"GET","/api/security/audit"),false);
+ assert.equal(canAccessPath(agent,"GET","/api/memory?scope=shared"),true);
+ assert.equal(canAccessPath(agent,"GET","/api/memory?scope=agent&scopeId=researcher"),true);
+ assert.equal(canAccessPath(agent,"GET","/api/memory?scope=agent&scopeId=developer"),false);
+ assert.equal(canAccessPath(agent,"GET","/api/missions"),false);
+ assert.equal(canAccessPath(agent,"POST","/api/approvals"),true);
+ assert.equal(canAccessPath(agent,"PATCH","/api/approvals/id"),false);
+ assert.equal(canAccessPath(admin,"DELETE","/api/missions/id"),true);
+});
+test("agent tool permissions use a least-privilege allowlist",()=>{
+ assert.equal(canAgentUseTool("researcher","web-research"),true);
+ assert.equal(canAgentUseTool("researcher","image-generation"),false);
+ assert.equal(canAgentUseTool("automation-operator","workflow-automation"),true);
+ assert.equal(canAgentUseTool("commander","workflow-automation"),false);
+});
+test("API rate limiting blocks requests after configured threshold",()=>{
+ const key="security-test-"+Date.now();
+ assert.equal(withinRateLimit(key,1000,2),true);
+ assert.equal(withinRateLimit(key,1001,2),true);
+ assert.equal(withinRateLimit(key,1002,2),false);
+ assert.equal(withinRateLimit(key,62001,2),true);
+});
+test("security audit endpoint records API access and is available to admin",async()=>{
+ const status=await app.inject({method:"GET",url:"/api/security/status"});
+ assert.equal(status.statusCode,200);assert.equal(status.json().rbac,"enabled");
+ const audit=await app.inject({method:"GET",url:"/api/security/audit?limit=10"});
+ assert.equal(audit.statusCode,200);assert.ok(Array.isArray(audit.json().events));
+ assert.ok(audit.json().events.some((event:any)=>event.path==="/api/security/status"));
+});
+test("high-risk approval decisions require an explanatory note",async()=>{
+ const approval=await store.createToolApproval({toolId:"video-generation",requestedByAgentId:"media-director",title:"Sensitive video job",payloadSummary:"Approved sample payload for high-risk action.",risk:"high"});
+ const blocked=await app.inject({method:"PATCH",url:"/api/approvals/"+approval.id,payload:{decision:"approved"}});
+ assert.equal(blocked.statusCode,400);
+ const approved=await app.inject({method:"PATCH",url:"/api/approvals/"+approval.id,payload:{decision:"approved",note:"Reviewed provider cost and intended output."}});
+ assert.equal(approved.statusCode,200);assert.equal(approved.json().approval.status,"approved");
+});
 
 test("health endpoint responds", async () => {
   const response = await app.inject({ method: "GET", url: "/health" });

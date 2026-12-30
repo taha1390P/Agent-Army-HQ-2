@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey, StrategyExperiment, StrategyExperimentRun, StrategyEvolutionPolicy, StrategyEvolutionProposal, SkillPromotion, SkillPromotionEvidence, ResourceUsage, CreateResourceUsageInput } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey, StrategyExperiment, StrategyExperimentRun, StrategyEvolutionPolicy, StrategyEvolutionProposal, SkillPromotion, SkillPromotionEvidence, ResourceUsage, CreateResourceUsageInput, SecurityAuditEvent, SecurityActor } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 import { attachTaskDependencies } from "../orchestration/dependency-graph.js";
 import type { MissionTaskPlan } from "../domain/types.js";
@@ -23,6 +23,7 @@ class MemoryStore {
   private readonly strategyEvolutionProposals=new Map<string,StrategyEvolutionProposal>();
   private readonly skillPromotions=new Map<string,SkillPromotion>();
   private readonly resourceUsage=new Map<string,ResourceUsage>();
+  private readonly securityAudit:SecurityAuditEvent[]=[];
 
   async initialize(): Promise<void> { if(![...this.strategyVersions.values()].some(x=>x.status==="active")){const now=new Date().toISOString();const item:StrategyVersion={id:randomUUID(),key:"balanced",name:"Default balanced",version:1,status:"active",createdAt:now,activatedAt:now};this.strategyVersions.set(item.id,item);} }
   async listAgents(): Promise<AgentRecord[]> { return [...this.agents.values()]; }
@@ -202,6 +203,9 @@ class MemoryStore {
     const item=this.skillPromotions.get(id);if(!item||item.status!=="active")return undefined;const next={...item,status:"rolled_back" as const,resolvedAt:new Date().toISOString()};this.skillPromotions.set(id,next);
     if(item.previousPromotionId){const previous=this.skillPromotions.get(item.previousPromotionId);if(previous?.status==="superseded")this.skillPromotions.set(previous.id,{...previous,status:"active"});}return next;
   }
+
+  async createSecurityAuditEvent(input:Omit<SecurityAuditEvent,"id"|"createdAt">):Promise<SecurityAuditEvent>{const event:SecurityAuditEvent={id:randomUUID(),...input,createdAt:new Date().toISOString()};this.securityAudit.unshift(event);if(this.securityAudit.length>5000)this.securityAudit.length=5000;return event;}
+  async listSecurityAuditEvents(limit=100):Promise<SecurityAuditEvent[]>{return this.securityAudit.slice(0,Math.min(500,Math.max(1,limit)));}
 
   async reserveResourceUsage(input:CreateResourceUsageInput,maxMissionTokens:number):Promise<ResourceUsage|undefined>{
     const used=[...this.resourceUsage.values()].filter(x=>x.missionId===input.missionId).reduce((sum,x)=>sum+x.estimatedTokens,0);

@@ -295,3 +295,15 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - `RESOURCE_MAX_MISSION_ESTIMATED_TOKENS` configures a per-mission estimated-token cap. Set to `0` (default) to disable. Reservations are serialized per mission in PostgreSQL so concurrent task calls cannot all bypass the cap.
 - PostgreSQL requires migration `019_resource_cost_intelligence` before using resource telemetry.
 - Current telemetry covers LLM calls only. Research, image and video provider billing is not yet included. Providers that do not return cost data remain `null`; no costs are fabricated.
+
+
+## Stage 38 — Advanced Security & Governance
+
+- API credentials support administrator (`API_AUTH_TOKEN`), read-only (`API_READ_TOKEN`) and per-agent (`AGENT_API_TOKENS`, JSON map of agent ID to token) roles. Every configured token must be at least 24 characters. Production requires the administrator token.
+- Read-only credentials can only use GET/HEAD endpoints. Agent credentials are least-privilege: read public operational data, shared memory and their own private memory; search memory; write only their own private memory; and request approvals only for their own agent identity and allowed tools.
+- Per-agent tool permission overrides can be configured through `AGENT_TOOL_PERMISSIONS` as a JSON map of agent IDs to arrays of tool IDs; an explicit array replaces that agent’s defaults. Default agent-tool permissions: researcher/web-researcher → web research; image-creator → image generation; media-director → image/video generation; developer → developer tools; automation-operator → workflow automation. All external tool execution remains gated by approval and provider readiness.
+- High/critical-risk approval decisions require a decision note. Approval decisions are administrator-only; approval records do not themselves execute tools.
+- API requests are rate-limited per client IP using `API_RATE_LIMIT_PER_MINUTE` (default 300/minute).
+- API request outcomes are recorded in `security_audit_events`; `GET /api/security/audit` is administrator-only. Audit records omit request bodies and credentials.
+- Configure `API_READ_TOKEN`, `AGENT_API_TOKENS` and `API_RATE_LIMIT_PER_MINUTE` in the server environment. Never commit secrets.
+- PostgreSQL requires migration `020_security_audit_events`. MemoryStore audit history is volatile and resets on process restart.
