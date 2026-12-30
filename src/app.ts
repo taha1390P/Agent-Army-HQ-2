@@ -4,8 +4,10 @@ import { env, hasLiveProvider, isMockProvider } from "./config/env.js";
 import { registerAgentRoutes } from "./routes/agents.js";
 import { registerMissionRoutes } from "./routes/missions.js";
 import { store } from "./storage/memory-store.js";
+import { store } from "./storage/memory-store.js";
 
-export function buildApp() {
+export async function buildApp() {
+  await store.initialize();
   if (env.NODE_ENV === "production" && !env.API_AUTH_TOKEN) throw new Error("API_AUTH_TOKEN must be configured in production.");
   const app = Fastify({ logger: false, bodyLimit: 1_048_576 });
   app.addHook("onRequest", async (request, reply) => {
