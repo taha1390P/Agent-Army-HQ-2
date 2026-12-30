@@ -1,0 +1,16 @@
+import { z } from "zod";
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  HOST: z.string().default("127.0.0.1"),
+  PORT: z.coerce.number().int().positive().default(3000),
+  LLM_PROVIDER: z.enum(["openai-compatible", "mock", ""]).default(""),
+  LLM_API_KEY: z.string().optional(),
+  LLM_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
+  LLM_MODEL: z.string().default(""),
+  MAX_AGENT_OUTPUT_TOKENS: z.coerce.number().int().positive().max(8000).default(1200),
+});
+
+export const env = schema.parse(process.env);
+export const hasLiveProvider = env.LLM_PROVIDER === "openai-compatible" && Boolean(env.LLM_API_KEY && env.LLM_MODEL);
+export const isMockProvider = env.LLM_PROVIDER === "mock";
