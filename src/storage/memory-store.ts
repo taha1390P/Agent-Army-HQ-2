@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 
 class MemoryStore {
@@ -10,6 +10,7 @@ class MemoryStore {
   private readonly memories = new Map<string, AgentMemory>();
   private readonly messages = new Map<string, AgentMessage>();
   private readonly qualityReviews = new Map<string, QualityReview>();
+  private readonly agentLessons = new Map<string, AgentLesson>();
   private readonly approvals = new Map<string, import('../domain/types.js').ToolApproval>();
 
   async initialize(): Promise<void> {}
@@ -143,6 +144,10 @@ class MemoryStore {
   async listQualityReviews(missionId?: string): Promise<QualityReview[]> {
     return [...this.qualityReviews.values()].filter(item => !missionId || item.missionId === missionId).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
   }
+
+  async createAgentLesson(input:CreateAgentLessonInput):Promise<AgentLesson>{const old=[...this.agentLessons.values()].find(x=>x.missionId===input.missionId&&x.taskId===input.taskId&&x.lessonKey===input.lessonKey);if(old)return old;const item:AgentLesson={id:randomUUID(),...input,status:"pending",createdAt:new Date().toISOString()};this.agentLessons.set(item.id,item);return item;}
+  async listAgentLessons(agentId?:string,status?:AgentLesson["status"],limit=100):Promise<AgentLesson[]>{return [...this.agentLessons.values()].filter(x=>(!agentId||x.agentId===agentId)&&(!status||x.status===status)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,Math.min(200,Math.max(1,limit)));}
+  async reviewAgentLesson(id:string,status:"approved"|"rejected"):Promise<AgentLesson|undefined>{const old=this.agentLessons.get(id);if(!old||old.status!=="pending")return undefined;const item={...old,status,reviewedAt:new Date().toISOString()};this.agentLessons.set(id,item);return item;}
   async listMissions(): Promise<Mission[]> { return [...this.missions.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
   async updateMission(id: string, patch: Partial<Mission>): Promise<Mission> {
     const current = this.missions.get(id);

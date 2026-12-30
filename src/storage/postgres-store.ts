@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 
 type MissionRow = { id:string; objective:string; status:Mission["status"]; created_at:Date|string; updated_at:Date|string; summary:string|null; error:string|null; execution_mode:Mission["executionMode"] };
@@ -153,6 +153,11 @@ class PostgresStore {
     const { rows } = await this.pool.query("SELECT * FROM quality_reviews WHERE ($1::uuid IS NULL OR mission_id=$1) ORDER BY created_at DESC LIMIT 500", [missionId ?? null]);
     return rows.map(row=>this.mapQualityReview(row));
   }
+
+  async createAgentLesson(input:CreateAgentLessonInput):Promise<AgentLesson>{const {rows}=await this.pool.query("INSERT INTO agent_lessons(id,agent_id,mission_id,task_id,lesson_key,category,lesson,evidence,tags,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,'pending') ON CONFLICT(mission_id,task_id,lesson_key) DO UPDATE SET lesson=agent_lessons.lesson RETURNING *",[randomUUID(),input.agentId,input.missionId,input.taskId,input.lessonKey,input.category,input.lesson,input.evidence,JSON.stringify(input.tags)]);return this.mapAgentLesson(rows[0]);}
+  private mapAgentLesson(row:any):AgentLesson{return{id:row.id,agentId:row.agent_id,missionId:row.mission_id,taskId:row.task_id,lessonKey:row.lesson_key,category:row.category,lesson:row.lesson,evidence:row.evidence,tags:row.tags,status:row.status,createdAt:iso(row.created_at)!,...(row.reviewed_at?{reviewedAt:iso(row.reviewed_at)!}:{})};}
+  async listAgentLessons(agentId?:string,status?:AgentLesson["status"],limit=100):Promise<AgentLesson[]>{const {rows}=await this.pool.query("SELECT * FROM agent_lessons WHERE ($1::text IS NULL OR agent_id=$1) AND ($2::text IS NULL OR status=$2) ORDER BY created_at DESC LIMIT $3",[agentId??null,status??null,Math.min(200,Math.max(1,limit))]);return rows.map(row=>this.mapAgentLesson(row));}
+  async reviewAgentLesson(id:string,status:"approved"|"rejected"):Promise<AgentLesson|undefined>{const {rows}=await this.pool.query("UPDATE agent_lessons SET status=$2,reviewed_at=now() WHERE id=$1 AND status='pending' RETURNING *",[id,status]);return rows[0]?this.mapAgentLesson(rows[0]):undefined;}
   async close():Promise<void>{await this.pool.end();}
 }
 export { PostgresStore };

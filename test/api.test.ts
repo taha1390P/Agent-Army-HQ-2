@@ -350,3 +350,13 @@ test("performance analytics returns no invented scores for agents without histor
   assert.equal(writer!.performanceIndex, null);
   assert.equal(writer!.confidence, "low");
 });
+
+test("QA signals create pending lessons and only human-approved lessons enter retrieval",async()=>{
+const mission=await store.createMission("Create a lesson from a structural report quality signal.",["tester","commander"],"mock"),task=mission.tasks.find(x=>x.agentId==="tester")!;
+const review=await store.createQualityReview({missionId:mission.id,taskId:task.id,agentId:"tester",score:55,verdict:"revise",flags:["too_short","limitations_not_explicit"],summary:"Needs more detail."});
+const{buildLessonsFromReview}=await import("../src/learning/lesson-builder.js"),items=buildLessonsFromReview(review);assert.equal(items.length,2);for(const item of items)await store.createAgentLesson(item);
+const pending=await app.inject({method:"GET",url:"/api/lessons?agentId=tester&status=pending"});assert.equal(pending.statusCode,200);assert.equal(pending.json().lessons.length,2);assert.equal((await store.listAgentLessons("tester","approved")).length,0);
+const id=pending.json().lessons[0].id,approved=await app.inject({method:"PATCH",url:"/api/lessons/"+id+"/review",payload:{decision:"approved"}});assert.equal(approved.statusCode,200);assert.equal(approved.json().lesson.status,"approved");assert.equal((await store.listAgentLessons("tester","approved")).length,1);
+assert.equal((await app.inject({method:"PATCH",url:"/api/lessons/"+id+"/review",payload:{decision:"rejected"}})).statusCode,404);
+});
+test("lesson API rejects invalid filters, agents and decisions",async()=>{assert.equal((await app.inject({method:"GET",url:"/api/lessons?agentId=unknown"})).statusCode,400);assert.equal((await app.inject({method:"GET",url:"/api/lessons?status=trusted"})).statusCode,400);assert.equal((await app.inject({method:"PATCH",url:"/api/lessons/not-a-uuid/review",payload:{decision:"approved"}})).statusCode,400);});

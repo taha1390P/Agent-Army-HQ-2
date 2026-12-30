@@ -145,3 +145,7 @@ export interface QualityReview {
   summary: string;
   createdAt: string;
 }
+
+export type AgentLessonStatus = "pending" | "approved" | "rejected";
+export interface AgentLesson { id:string; agentId:string; missionId:string; taskId:string; lessonKey:string; category:"quality"|"workflow"|"reliability"; lesson:string; evidence:string; tags:string[]; status:AgentLessonStatus; createdAt:string; reviewedAt?:string; }
+export interface CreateAgentLessonInput { agentId:string; missionId:string; taskId:string; lessonKey:string; category:AgentLesson["category"]; lesson:string; evidence:string; tags:string[]; }
