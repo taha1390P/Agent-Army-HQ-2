@@ -7,7 +7,8 @@ import { registerMissionRoutes } from "./routes/missions.js";
 import { registerMemoryRoutes } from "./routes/memory.js";
 import { registerToolRoutes } from "./routes/tools.js";
 import { registerResearchRoutes } from "./routes/research.js";
-import { registerImageRoutes } from "./routes/images.js";\nimport { registerVideoRoutes } from "./routes/videos.js";
+import { registerImageRoutes } from "./routes/images.js";
+import { registerVideoRoutes } from "./routes/videos.js";
 import { getProviderStatus, testProviderConnection } from "./providers/llm.js";
 import { store } from "./storage/memory-store.js";
 
