@@ -18,7 +18,7 @@ export function startMissionWorker() {
           continue;
         }
         active = true;
-        const heartbeat = setInterval(() => { void store.renewMissionJobLease(job.id, workerId, env.WORKER_LEASE_MS); }, Math.max(3000, Math.floor(env.WORKER_LEASE_MS / 3)));
+        const heartbeat = setInterval(() => { void store.renewMissionJobLease(job.id, workerId, env.WORKER_LEASE_MS).catch((error) => console.error("Mission lease heartbeat failed:", error)); }, Math.max(3000, Math.floor(env.WORKER_LEASE_MS / 3)));
         try {
           await runMission(job.missionId);
           const mission = await store.getMission(job.missionId);
