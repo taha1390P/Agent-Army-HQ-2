@@ -1,6 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { buildApp } from "../src/app.js";
+import { store } from "../src/storage/memory-store.js";
 
 const app = await buildApp();
 after(async () => { await app.close(); });
@@ -55,4 +56,16 @@ test("mission event history records creation", async () => {
   assert.equal(response.statusCode, 200);
   assert.equal(response.json().events.length, 1);
   assert.equal(response.json().events[0].type, "mission.created");
+});
+
+test("mission queue claims jobs once and completes them", async () => {
+  const mission = await store.createMission("Exercise the durable worker queue with a small test mission.", ["commander"], "mock");
+  const queued = await store.enqueueMissionJob(mission.id);
+  assert.equal(queued.status, "queued");
+  const claimed = await store.claimNextMissionJob("test-worker", 10_000);
+  assert.equal(claimed?.id, queued.id);
+  assert.equal(claimed?.status, "running");
+  assert.equal(await store.claimNextMissionJob("second-worker", 10_000), undefined);
+  await store.completeMissionJob(queued.id, "test-worker");
+  assert.equal((await store.getMissionJob(mission.id))?.status, "completed");
 });
