@@ -1,5 +1,6 @@
 import type { ToolRisk } from "../domain/types.js";
 import { getWebResearchStatus } from "./web-research.js";
+import { getImageGenerationStatus } from "./image-generation.js";
 export interface ToolDescriptor {
   id:string; name:string; category:"research"|"media"|"automation"|"developer";
   description:string; risk:ToolRisk; status:"registered"|"not_configured"|"disabled";
@@ -15,5 +16,6 @@ export const TOOL_REGISTRY:ToolDescriptor[]=[
 export const getTool=(id:string)=>TOOL_REGISTRY.find(tool=>tool.id===id);
 export function getToolRegistry(){
  const researchReady=getWebResearchStatus().configured;
- return TOOL_REGISTRY.map(tool=>tool.id==="web-research"?{...tool,status:researchReady?"registered" as const:"not_configured" as const,executionEnabled:researchReady}:tool);
+ const imageReady=getImageGenerationStatus().configured;
+ return TOOL_REGISTRY.map(tool=>tool.id==="web-research"?{...tool,status:researchReady?"registered" as const:"not_configured" as const,executionEnabled:researchReady}:tool.id==="image-generation"?{...tool,status:imageReady?"registered" as const:"not_configured" as const,executionEnabled:imageReady}:tool);
 }
