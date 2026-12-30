@@ -48,7 +48,7 @@ export function buildAgentSpecialization(missions:Mission[],reviews:QualityRevie
  const agents:AgentSpecialization[]=AGENTS.filter(agent=>agent.id!=="commander").map(agent=>{
   const tasks=missions.flatMap(mission=>mission.tasks.filter(task=>task.agentId===agent.id).map(task=>({task,mission})));
   const skills=(catalog[agent.id]??[]).map(definition=>{
-   const relevant=tasks.filter(({task,mission})=>matches([task.title,task.taskBrief??"",mission.objective].join(" "),definition.terms));
+   const relevant=tasks.filter(({task,mission})=>matches([task.title,task.taskBrief??""].join(" "),definition.terms));
    const completed=relevant.filter(({task})=>task.status==="completed");
    const failed=relevant.filter(({task})=>task.status==="failed");
    const evidenceCount=completed.length+failed.length;
