@@ -159,3 +159,8 @@ Missions can now run an explicit debate over completed specialist reports. The e
 ## Stage 23: Agent reputation and trust
 
 The reputation endpoint GET /api/reputation/agents derives trust from stored completed/failed task outcomes and QA reviews. When QA exists, the raw score combines QA quality (70%) and task success (30%); otherwise it uses task success alone. A four-observation neutral prior shrinks small samples toward 50. Confidence is based on the larger of task attempts and review count. Agents with no evidence remain explicitly unrated. Debate confidence, agreement, and majority votes are not reputation evidence. Smart allocation uses confidence-weighted trust, and debate participant selection considers trust alongside role relevance. Trust is advisory and does not disable agents. No migration is required because the score is computed from existing mission and QA records.
+
+
+## Stage 24: Agent specialization and skill evolution
+
+The `GET /api/specialization/agents` endpoint derives per-agent skill profiles from terminal task outcomes and linked QA reviews. Each skill has a transparent evidence count, QA average, raw score, conservative prior-adjusted proficiency, confidence, and maturity state (`unproven`, `emerging`, `developing`, or `proven`). A task contributes only when its title, brief, or mission objective matches that skill's explicit keyword taxonomy. One task cannot establish expertise. No new database migration is needed because profiles are derived from existing mission and QA history. Smart allocation now includes objective-specific skill fit alongside role relevance, trust, and availability. This is evidence-based profiling, not model self-training or automatic modification of agent prompts.
