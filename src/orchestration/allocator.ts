@@ -29,8 +29,8 @@ export function allocateAgents(objective:string,agents:AgentRecord[],missions:Mi
  if(matched.length===0)for(const id of fallback)relevance.set(id,id==="planner"?55:id==="researcher"?48:id==="writer"?42:id==="tester"?38:34);
  else {if(!relevance.has("planner"))relevance.set("planner",24);if(!relevance.has("tester"))relevance.set("tester",18);if(!relevance.has("qa-monitor"))relevance.set("qa-monitor",16);}
  const scored=active.map(agent=>{
-  const rel=relevance.get(agent.id)??0,stat=stats.get(agent.id),perf=stat?.performanceIndex??60;
-  const confidence=stat?.confidence==="high"?1:stat?.confidence==="medium"?0.65:0.35,trustAdjusted=60+(perf-60)*confidence;
+  const rel=relevance.get(agent.id)??0,stat=stats.get(agent.id),trust=stat?.trustScore??50;
+  const confidence=stat?.confidence==="high"?1:stat?.confidence==="medium"?0.75:stat?.confidence==="low"?0.45:0.35,trustAdjusted=50+(trust-50)*confidence;
   const availability=agent.status==="idle"?100:35,score=Math.round(rel*0.72+trustAdjusted*0.18+availability*0.10-(agent.status==="working"?8:0));
   const hits=matched.find(x=>x.agentId===agent.id)?.hits??[];
   const reason=hits.length?"تطابق تخصص با موضوع ("+hits.slice(0,3).join("، ")+")؛ ارتباط "+rel+"/100، اعتماد تعدیل‌شده "+Math.round(trustAdjusted)+"/100 و وضعیت "+(agent.status==="idle"?"آزاد":"مشغول")+".":"نقش پشتیبان برای پوشش "+(agent.id==="planner"?"برنامه‌ریزی":agent.id==="tester"?"اعتبارسنجی":agent.id==="qa-monitor"?"کنترل کیفیت":"وظایف عمومی")+"؛ ارتباط پایه "+rel+"/100 و اعتماد تعدیل‌شده "+Math.round(trustAdjusted)+"/100.";
