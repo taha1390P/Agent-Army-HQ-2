@@ -11,6 +11,47 @@ import { analyzeStrategyExperiment } from "../analytics/strategy-experiment-anal
 
 export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<void> {
 
+
+  app.get("/api/strategy-evolution",async()=>{
+    const [policy,proposals,versions]=await Promise.all([store.getStrategyEvolutionPolicy(),store.listStrategyEvolutionProposals(),store.listStrategyVersions()]);
+    return{policy,proposals,activeStrategy:versions.find(x=>x.status==="active")??null};
+  });
+  app.post("/api/strategy-evolution/policy",async(request,reply)=>{
+    const parsed=z.object({policy:z.enum(["recommend_only","guarded_auto"])}).safeParse(request.body);
+    if(!parsed.success)return reply.code(400).send({error:"Policy must be recommend_only or guarded_auto."});
+    return{policy:await store.setStrategyEvolutionPolicy(parsed.data.policy),message:parsed.data.policy==="guarded_auto"?"Guarded auto-activation is enabled. It still requires a statistically supported experiment winner and quality/latency guardrails.":"Evolution will create recommendations but will not activate them automatically."};
+  });
+  app.post<{Params:{experimentId:string}}>("/api/strategy-evolution/evaluate/:experimentId",async(request,reply)=>{
+    const experiment=await store.getStrategyExperiment(request.params.experimentId);if(!experiment)return reply.code(404).send({error:"Experiment not found."});
+    const runs=await store.listStrategyExperimentRuns(experiment.id),analysis=analyzeStrategyExperiment(experiment,runs);
+    if(!analysis.winner)return reply.code(409).send({error:"No statistically supported winner is available yet.",analysis});
+    const existing=(await store.listStrategyEvolutionProposals()).find(x=>x.experimentId===experiment.id);if(existing)return{proposal:existing,analysis,message:"This experiment already has an evolution proposal."};
+    const winner=analysis.winner==="control"?analysis.control:analysis.treatment,loser=analysis.winner==="control"?analysis.treatment:analysis.control;
+    const qualityGuard=winner.averageStructuralQuality!==null&&loser.averageStructuralQuality!==null&&winner.averageStructuralQuality>=loser.averageStructuralQuality-5;
+    const latencyGuard=winner.averageDurationMs!==null&&loser.averageDurationMs!==null&&winner.averageDurationMs<=loser.averageDurationMs*1.5;
+    const policy=await store.getStrategyEvolutionPolicy(),guardPassed=qualityGuard&&latencyGuard;
+    const versions=await store.listStrategyVersions(),previous=versions.find(x=>x.status==="active");
+    const version=await store.createStrategyVersion({key:winner.strategyKey,name:"Evolution · "+experiment.name+" · "+winner.strategyKey});
+    let status:"recommended"|"auto_activated"="recommended",reason=analysis.reason+" ";
+    reason+=guardPassed?"Quality and latency guardrails passed.":"Automatic activation blocked: quality evidence must be present and no more than 5 points below control, and average duration must not exceed 1.5× the other arm.";
+    const proposal=await store.createStrategyEvolutionProposal({experimentId:experiment.id,strategyVersionId:version.id,recommendedKey:winner.strategyKey,...(previous?{previousStrategyVersionId:previous.id}:{}),status,reason,evidence:{winnerArm:analysis.winner,controlSamples:analysis.control.samples,treatmentSamples:analysis.treatment.samples,controlSuccessRate:analysis.control.successRate,treatmentSuccessRate:analysis.treatment.successRate,controlAverageQuality:analysis.control.averageStructuralQuality,treatmentAverageQuality:analysis.treatment.averageStructuralQuality,controlAverageDurationMs:analysis.control.averageDurationMs,treatmentAverageDurationMs:analysis.treatment.averageDurationMs,decision:analysis.decision}});
+    if(policy==="guarded_auto"&&guardPassed){await store.activateStrategyVersion(version.id);await store.updateStrategyEvolutionProposal(proposal.id,{status:"auto_activated",resolvedAt:new Date().toISOString()});status="auto_activated";}
+    return{proposal:await store.getStrategyEvolutionProposal(proposal.id),analysis,autoActivationEligible:guardPassed,activated:status==="auto_activated"};
+  });
+  app.post<{Params:{id:string}}>("/api/strategy-evolution/proposals/:id/activate",async(request,reply)=>{
+    const proposal=await store.getStrategyEvolutionProposal(request.params.id);if(!proposal)return reply.code(404).send({error:"Proposal not found."});
+    if(proposal.status!=="recommended")return reply.code(409).send({error:"Only pending recommendations can be manually activated."});
+    const version=await store.activateStrategyVersion(proposal.strategyVersionId);if(!version)return reply.code(404).send({error:"Proposed strategy version no longer exists."});
+    await store.updateStrategyEvolutionProposal(proposal.id,{status:"activated",resolvedAt:new Date().toISOString()});
+    return{proposal:await store.getStrategyEvolutionProposal(proposal.id),version,message:"Strategy activated for new auto-allocation missions. Existing missions are unchanged."};
+  });
+  app.post<{Params:{id:string}}>("/api/strategy-evolution/proposals/:id/reject",async(request,reply)=>{
+    const proposal=await store.getStrategyEvolutionProposal(request.params.id);if(!proposal)return reply.code(404).send({error:"Proposal not found."});
+    if(proposal.status!=="recommended")return reply.code(409).send({error:"Only pending recommendations can be rejected."});
+    await store.updateStrategyEvolutionProposal(proposal.id,{status:"rejected",resolvedAt:new Date().toISOString()});
+    return{proposal:await store.getStrategyEvolutionProposal(proposal.id)};
+  });
+
   app.get("/api/strategy-lab/versions", async () => {
     const [versions,runs]=await Promise.all([store.listStrategyVersions(),store.listStrategyRuns()]);
     const performance=versions.map(version=>{

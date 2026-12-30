@@ -231,3 +231,14 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - A winner is only reported after each arm meets its minimum sample count, the 95% Wilson intervals do not overlap, and the success-rate gap is at least 10 percentage points. Otherwise the result remains insufficient or inconclusive.
 - PostgreSQL migration: `016_strategy_experiment_lab.sql`. Run migrations before deploying.
 - This is randomized allocation for incoming auto missions, but objectives are not stratified by difficulty. Results are operational evidence, not proof of causal superiority for every mission class. Provider cost is not fabricated.
+
+
+## Stage 32 — Autonomous Strategy Evolution
+
+- Evolution policy defaults to `recommend_only`; no automatic strategy activation occurs unless an operator explicitly enables `guarded_auto`.
+- A completed A/B experiment can produce one idempotent evolution proposal based on its statistically supported winner.
+- The proposed strategy is created as a new version and remains a draft recommendation until manually approved, unless guarded auto policy is enabled and all guardrails pass.
+- Guarded auto activation requires a valid A/B winner, measured structural quality in both arms with the winning strategy no more than five points lower, and measured average duration no more than 1.5 times the other arm.
+- Manual activation and rejection endpoints preserve an auditable proposal history. Activation affects new auto-allocation missions only.
+- PostgreSQL migration: `017_autonomous_strategy_evolution.sql`.
+- This stage selects among the four existing strategy profiles; it does not invent or train new allocation weights. The evidence is mission-level and objectives are not difficulty-stratified.

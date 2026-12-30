@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey, StrategyExperiment, StrategyExperimentRun } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey, StrategyExperiment, StrategyExperimentRun, StrategyEvolutionPolicy, StrategyEvolutionProposal } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 import { attachTaskDependencies } from "../orchestration/dependency-graph.js";
 import type { MissionTaskPlan } from "../domain/types.js";
@@ -19,6 +19,8 @@ class MemoryStore {
   private readonly strategyRuns = new Map<string,StrategyRun>();
   private readonly strategyExperiments = new Map<string,StrategyExperiment>();
   private readonly strategyExperimentRuns = new Map<string,StrategyExperimentRun>();
+  private strategyEvolutionPolicy:StrategyEvolutionPolicy="recommend_only";
+  private readonly strategyEvolutionProposals=new Map<string,StrategyEvolutionProposal>();
 
   async initialize(): Promise<void> { if(![...this.strategyVersions.values()].some(x=>x.status==="active")){const now=new Date().toISOString();const item:StrategyVersion={id:randomUUID(),key:"balanced",name:"Default balanced",version:1,status:"active",createdAt:now,activatedAt:now};this.strategyVersions.set(item.id,item);} }
   async listAgents(): Promise<AgentRecord[]> { return [...this.agents.values()]; }
@@ -173,6 +175,14 @@ class MemoryStore {
   async updateStrategyExperiment(id:string,patch:Partial<Pick<StrategyExperiment,"status"|"startedAt"|"completedAt">>):Promise<StrategyExperiment|undefined>{const old=this.strategyExperiments.get(id);if(!old)return undefined;const next={...old,...patch};this.strategyExperiments.set(id,next);return next;}
   async recordStrategyExperimentRun(input:Omit<StrategyExperimentRun,"id"|"createdAt">):Promise<StrategyExperimentRun>{const old=[...this.strategyExperimentRuns.values()].find(x=>x.missionId===input.missionId);const item:StrategyExperimentRun={id:old?.id??randomUUID(),...input,createdAt:old?.createdAt??new Date().toISOString()};this.strategyExperimentRuns.set(item.id,item);return item;}
   async listStrategyExperimentRuns(experimentId:string):Promise<StrategyExperimentRun[]>{return [...this.strategyExperimentRuns.values()].filter(x=>x.experimentId===experimentId).sort((a,b)=>a.createdAt.localeCompare(b.createdAt));}
+
+
+  async getStrategyEvolutionPolicy():Promise<StrategyEvolutionPolicy>{return this.strategyEvolutionPolicy;}
+  async setStrategyEvolutionPolicy(policy:StrategyEvolutionPolicy):Promise<StrategyEvolutionPolicy>{this.strategyEvolutionPolicy=policy;return policy;}
+  async createStrategyEvolutionProposal(input:Omit<StrategyEvolutionProposal,"id"|"createdAt">):Promise<StrategyEvolutionProposal>{const old=[...this.strategyEvolutionProposals.values()].find(x=>x.experimentId===input.experimentId);if(old)return old;const item:StrategyEvolutionProposal={id:randomUUID(),...input,createdAt:new Date().toISOString()};this.strategyEvolutionProposals.set(item.id,item);return item;}
+  async listStrategyEvolutionProposals():Promise<StrategyEvolutionProposal[]>{return [...this.strategyEvolutionProposals.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}
+  async getStrategyEvolutionProposal(id:string):Promise<StrategyEvolutionProposal|undefined>{return this.strategyEvolutionProposals.get(id);}
+  async updateStrategyEvolutionProposal(id:string,patch:Partial<Pick<StrategyEvolutionProposal,"status"|"resolvedAt"|"previousStrategyVersionId">>):Promise<StrategyEvolutionProposal|undefined>{const old=this.strategyEvolutionProposals.get(id);if(!old)return undefined;const next={...old,...patch};this.strategyEvolutionProposals.set(id,next);return next;}
 
   async createAgentLesson(input:CreateAgentLessonInput):Promise<AgentLesson>{const old=[...this.agentLessons.values()].find(x=>x.missionId===input.missionId&&x.taskId===input.taskId&&x.lessonKey===input.lessonKey);if(old)return old;const item:AgentLesson={id:randomUUID(),...input,status:"pending",createdAt:new Date().toISOString()};this.agentLessons.set(item.id,item);return item;}
   async listAgentLessons(agentId?:string,status?:AgentLesson["status"],limit=100):Promise<AgentLesson[]>{return [...this.agentLessons.values()].filter(x=>(!agentId||x.agentId===agentId)&&(!status||x.status===status)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,Math.min(200,Math.max(1,limit)));}

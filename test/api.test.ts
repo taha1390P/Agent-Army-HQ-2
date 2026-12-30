@@ -622,3 +622,47 @@ test("controlled strategy experiment assigns auto missions to one of its two arm
   const paused=await app.inject({method:"POST",url:"/api/strategy-experiments/"+experiment.id+"/pause"});
   assert.equal(paused.statusCode,200);
 });
+
+test("strategy evolution defaults to recommendations and only activates a supported winner when guarded policy is enabled", async () => {
+  const policy=await app.inject({method:"GET",url:"/api/strategy-evolution"});
+  assert.equal(policy.statusCode,200);
+  assert.equal(policy.json().policy,"recommend_only");
+  const created=await app.inject({method:"POST",url:"/api/strategy-experiments",payload:{name:"Evolution guarded test",controlKey:"balanced",treatmentKey:"quality_first",minSamplesPerArm:20,maxSamplesPerArm:40}});
+  assert.equal(created.statusCode,201);
+  const exp=created.json().experiment;
+  const storeAny=store as any;
+  for(let i=0;i<20;i++){
+    await storeAny.recordStrategyExperimentRun({experimentId:exp.id,missionId:"ev-c-"+i,arm:"control",strategyKey:"balanced",status:"failed",durationMs:1000,completedTasks:0,failedTasks:1,averageStructuralQuality:40,estimatedTokens:100,actualCostUsd:null});
+    await storeAny.recordStrategyExperimentRun({experimentId:exp.id,missionId:"ev-t-"+i,arm:"treatment",strategyKey:"quality_first",status:"completed",durationMs:1100,completedTasks:1,failedTasks:0,averageStructuralQuality:85,estimatedTokens:100,actualCostUsd:null});
+  }
+  const recommend=await app.inject({method:"POST",url:"/api/strategy-evolution/evaluate/"+exp.id});
+  assert.equal(recommend.statusCode,200);
+  assert.equal(recommend.json().activated,false);
+  assert.equal(recommend.json().proposal.status,"recommended");
+  const activate=await app.inject({method:"POST",url:"/api/strategy-evolution/proposals/"+recommend.json().proposal.id+"/activate"});
+  assert.equal(activate.statusCode,200);
+  assert.equal(activate.json().proposal.status,"activated");
+});
+
+test("strategy evolution rejects experiments without a statistically supported winner", async () => {
+  const created=await app.inject({method:"POST",url:"/api/strategy-experiments",payload:{name:"No winner test",controlKey:"balanced",treatmentKey:"coverage_first",minSamplesPerArm:20,maxSamplesPerArm:40}});
+  const response=await app.inject({method:"POST",url:"/api/strategy-evolution/evaluate/"+created.json().experiment.id});
+  assert.equal(response.statusCode,409);
+});
+
+test("guarded auto evolution activates only a winner that passes quality and latency guardrails", async () => {
+  await app.inject({method:"POST",url:"/api/strategy-evolution/policy",payload:{policy:"guarded_auto"}});
+  const created=await app.inject({method:"POST",url:"/api/strategy-experiments",payload:{name:"Guarded auto activation",controlKey:"balanced",treatmentKey:"availability_first",minSamplesPerArm:20,maxSamplesPerArm:40}});
+  assert.equal(created.statusCode,201);
+  const exp=created.json().experiment;
+  const storeAny=store as any;
+  for(let i=0;i<20;i++){
+    await storeAny.recordStrategyExperimentRun({experimentId:exp.id,missionId:"ga-c-"+i,arm:"control",strategyKey:"balanced",status:"failed",durationMs:1000,completedTasks:0,failedTasks:1,averageStructuralQuality:40,estimatedTokens:100,actualCostUsd:null});
+    await storeAny.recordStrategyExperimentRun({experimentId:exp.id,missionId:"ga-t-"+i,arm:"treatment",strategyKey:"availability_first",status:"completed",durationMs:1200,completedTasks:1,failedTasks:0,averageStructuralQuality:85,estimatedTokens:100,actualCostUsd:null});
+  }
+  const evaluated=await app.inject({method:"POST",url:"/api/strategy-evolution/evaluate/"+exp.id});
+  assert.equal(evaluated.statusCode,200);
+  assert.equal(evaluated.json().activated,true);
+  assert.equal(evaluated.json().proposal.status,"auto_activated");
+  await app.inject({method:"POST",url:"/api/strategy-evolution/policy",payload:{policy:"recommend_only"}});
+});

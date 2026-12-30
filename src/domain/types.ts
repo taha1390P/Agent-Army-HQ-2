@@ -173,3 +173,7 @@ export interface StrategyRun { id:string; missionId:string; strategyVersionId:st
 
 export interface StrategyExperiment { id:string; name:string; controlKey:StrategyKey; treatmentKey:StrategyKey; status:"draft"|"running"|"paused"|"completed"; minSamplesPerArm:number; maxSamplesPerArm:number; createdAt:string; startedAt?:string; completedAt?:string; }
 export interface StrategyExperimentRun { id:string; experimentId:string; missionId:string; arm:"control"|"treatment"; strategyKey:StrategyKey; status:"completed"|"failed"; durationMs:number; completedTasks:number; failedTasks:number; averageStructuralQuality:number|null; estimatedTokens:number; actualCostUsd:number|null; createdAt:string; }
+
+export type StrategyEvolutionPolicy = "recommend_only"|"guarded_auto";
+export interface StrategyEvolutionEvidence { winnerArm:"control"|"treatment"; controlSamples:number; treatmentSamples:number; controlSuccessRate:number|null; treatmentSuccessRate:number|null; controlAverageQuality:number|null; treatmentAverageQuality:number|null; controlAverageDurationMs:number|null; treatmentAverageDurationMs:number|null; decision:string; }
+export interface StrategyEvolutionProposal { id:string; experimentId:string; strategyVersionId:string; recommendedKey:StrategyKey; previousStrategyVersionId?:string; status:"recommended"|"auto_activated"|"activated"|"rejected"; reason:string; evidence:StrategyEvolutionEvidence; createdAt:string; resolvedAt?:string; }
