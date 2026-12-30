@@ -74,8 +74,8 @@ export async function runMission(missionId: string): Promise<void> {
   await store.updateMission(missionId, { status: "running" });
   await store.addEvent(missionId, { type: "mission.started", message: "Mission execution started." });
   const commanderTask = mission.tasks.find((task) => task.agentId === "commander");
-  await runPool(mission, mission.tasks.filter((task) => task.agentId !== "commander"));
-  if (commanderTask) await runCommander(missionId, mission.objective, commanderTask);
+  await runPool(mission, mission.tasks.filter((task) => task.agentId !== "commander" && task.status !== "completed"));
+  if (commanderTask && commanderTask.status !== "completed") await runCommander(missionId, mission.objective, commanderTask);
   const finished = await store.getMission(missionId);
   if (!finished) return;
   const completed = finished.tasks.filter((task) => task.status === "completed");
