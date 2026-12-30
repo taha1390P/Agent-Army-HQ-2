@@ -204,6 +204,8 @@ class MemoryStore {
     if(item.previousPromotionId){const previous=this.skillPromotions.get(item.previousPromotionId);if(previous?.status==="superseded")this.skillPromotions.set(previous.id,{...previous,status:"active"});}return next;
   }
 
+  async checkHealth(){return{status:"degraded" as const,mode:"in-memory" as const,durable:false,migrationStatus:"not_applicable" as const,detail:"MemoryStore is available, but all runtime data is lost when the process restarts."};}
+
   async createSecurityAuditEvent(input:Omit<SecurityAuditEvent,"id"|"createdAt">):Promise<SecurityAuditEvent>{const event:SecurityAuditEvent={id:randomUUID(),...input,createdAt:new Date().toISOString()};this.securityAudit.unshift(event);if(this.securityAudit.length>5000)this.securityAudit.length=5000;return event;}
   async listSecurityAuditEvents(limit=100):Promise<SecurityAuditEvent[]>{return this.securityAudit.slice(0,Math.min(500,Math.max(1,limit)));}
 

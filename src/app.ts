@@ -17,6 +17,7 @@ import { store } from "./storage/memory-store.js";
 import type { SecurityActor } from "./domain/types.js";
 import { authenticateApiToken, canAccessPath, withinRateLimit } from "./security/access-control.js";
 import { registerSecurityRoutes } from "./routes/security.js";
+import { registerOperationsRoutes } from "./routes/operations.js";
 
 declare module "fastify" { interface FastifyRequest { securityActor: SecurityActor | null; } }
 
@@ -55,7 +56,7 @@ export async function buildApp() {
     }
   });
   app.get("/api/system/status", async () => ({
-    service: "Agent Army HQ", version: "0.1.0", registeredAgents: 15,
+    service: "Agent Army HQ", version: "0.1.0", registeredAgents: (await store.listAgents()).length,
     provider: hasLiveProvider ? "openai-compatible" : isMockProvider ? "mock" : "not-configured",
     persistence: env.DATABASE_URL ? "postgresql" : "in-memory", worker: "background-queue", queueLeaseMs: env.WORKER_LEASE_MS, externalActionsEnabled: false
   }));
@@ -72,6 +73,7 @@ export async function buildApp() {
     await registerAnalyticsRoutes(instance);
     await registerLessonRoutes(instance);
     await registerSecurityRoutes(instance);
+    await registerOperationsRoutes(instance);
   });
   app.setErrorHandler((error, _request, reply) => {
     app.log.error(error);

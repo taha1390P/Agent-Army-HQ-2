@@ -4,7 +4,7 @@ A provider-agnostic multi-agent orchestration service. The initial runtime inclu
 
 ## Requirements
 
-- Node.js 20+
+- Node.js 22+
 - npm
 - Optional PostgreSQL 14+ database for durable mission/task history
 - An OpenAI-compatible model endpoint and API key for live execution
@@ -307,3 +307,28 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - API request outcomes are recorded in `security_audit_events`; `GET /api/security/audit` is administrator-only. Audit records omit request bodies and credentials.
 - Configure `API_READ_TOKEN`, `AGENT_API_TOKENS` and `API_RATE_LIMIT_PER_MINUTE` in the server environment. Never commit secrets.
 - PostgreSQL requires migration `020_security_audit_events`. MemoryStore audit history is volatile and resets on process restart.
+
+
+## Stage 39 — Operational readiness and validation
+
+- `GET /api/operations/readiness` reports the 15-agent registry, storage connectivity/durability, database migration currency, worker heartbeat, live LLM configuration, and optional research/image/video connector configuration.
+- `operationalReady` requires all 15 agents, reachable storage, and a live worker heartbeat. `liveMissionReady` additionally requires a configured live LLM provider. `productionReady` additionally requires PostgreSQL and migration `020_security_audit_events`.
+- Readiness checks do not expose credentials and do not execute provider calls. Use `POST /api/system/provider/test` separately to test an LLM connection; this makes a billable provider request.
+- MemoryStore is useful for local tests but is not durable. PostgreSQL health includes a migration currency check.
+- Worker status includes start/stop state, last queue poll, active job count, and last worker-loop error time.
+- The readiness endpoint deliberately reports degraded/not-ready when optional live connectors or required runtime dependencies are missing; it does not pretend that configuration equals a successful provider call.
+
+### Production runbook
+
+1. Use Node.js 22 or newer and set `NODE_ENV=production`.
+2. Configure a strong `API_AUTH_TOKEN`; set separate read-only and per-agent credentials only where needed.
+3. Configure `DATABASE_URL` for PostgreSQL and run `npm run db:migrate` before starting the service.
+4. Configure `LLM_PROVIDER=openai-compatible`, `LLM_API_KEY`, `LLM_MODEL`, and the correct `LLM_BASE_URL`.
+5. Add optional Tavily/Replicate credentials only when those capabilities are required.
+6. Start with `npm start`; the mission worker starts after the HTTP server is listening.
+7. Authenticate and inspect `GET /api/operations/readiness`. Require `productionReady=true` before treating the deployment as production-ready.
+8. Test a low-risk mission with a live model, then verify its mission events, QA review, resource usage, and worker completion.
+9. Back up PostgreSQL and monitor server logs, queue leases, provider quota, and API rate limits.
+10. Keep external action execution disabled until each provider adapter, approval path, and failure/retry behavior has been tested independently.
+
+The CI suite validates deterministic logic and the mock/test environment. It does not prove live credentials, provider quota, external media generation, real PostgreSQL availability, or a full 15-agent live mission. Those checks must be performed in the target deployment environment.

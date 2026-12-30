@@ -209,6 +209,21 @@ class PostgresStore {
   async getStrategyEvolutionProposal(id:string):Promise<StrategyEvolutionProposal|undefined>{const {rows}=await this.pool.query("SELECT * FROM strategy_evolution_proposals WHERE id=$1",[id]);return rows[0]?this.mapStrategyEvolutionProposal(rows[0]):undefined;}
   async updateStrategyEvolutionProposal(id:string,patch:Partial<Pick<StrategyEvolutionProposal,"status"|"resolvedAt"|"previousStrategyVersionId">>):Promise<StrategyEvolutionProposal|undefined>{const {rows}=await this.pool.query("UPDATE strategy_evolution_proposals SET status=COALESCE($2,status),resolved_at=COALESCE($3,resolved_at),previous_strategy_version_id=COALESCE($4,previous_strategy_version_id) WHERE id=$1 RETURNING *",[id,patch.status??null,patch.resolvedAt??null,patch.previousStrategyVersionId??null]);return rows[0]?this.mapStrategyEvolutionProposal(rows[0]):undefined;}
 
+  async checkHealth(){
+    try{
+      await this.pool.query("SELECT 1");
+      const table=await this.pool.query("SELECT to_regclass('public.schema_migrations') IS NOT NULL AS present");
+      if(!table.rows[0]?.present)return{status:"degraded" as const,mode:"postgresql" as const,durable:true,migrationStatus:"missing" as const,appliedMigrations:0,latestMigration:null,detail:"Database is reachable, but schema_migrations is missing. Run npm run db:migrate."};
+      const {rows}=await this.pool.query("SELECT version FROM schema_migrations ORDER BY version");
+      const applied=rows.map((row:any)=>String(row.version));
+      const required=Array.from({length:20},(_,i)=>String(i+1).padStart(3,"0")+"_").map((prefix)=>applied.some(version=>version.startsWith(prefix)));
+      const current=required.every(Boolean)&&applied.includes("020_security_audit_events");
+      return{status:current?"healthy" as const:"degraded" as const,mode:"postgresql" as const,durable:true,migrationStatus:current?"current" as const:"pending" as const,appliedMigrations:applied.length,latestMigration:applied.at(-1)??null,detail:current?"Database reachable and all registered migrations are applied.":"Database reachable, but migration 020 or an earlier migration is still pending."};
+    }catch{
+      return{status:"unhealthy" as const,mode:"postgresql" as const,durable:true,migrationStatus:"unknown" as const,appliedMigrations:0,latestMigration:null,detail:"Database health check failed. Inspect server logs and DATABASE_URL without exposing credentials."};
+    }
+  }
+
   async createSecurityAuditEvent(input:Omit<SecurityAuditEvent,"id"|"createdAt">):Promise<SecurityAuditEvent>{const {rows}=await this.pool.query("INSERT INTO security_audit_events(id,actor_role,actor_id,method,path,status_code,ip) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *",[randomUUID(),input.actorRole,input.actorId,input.method,input.path,input.statusCode,input.ip]);return this.mapSecurityAuditEvent(rows[0]);}
   private mapSecurityAuditEvent(r:any):SecurityAuditEvent{return{id:r.id,actorRole:r.actor_role,actorId:r.actor_id,method:r.method,path:r.path,statusCode:Number(r.status_code),ip:r.ip,createdAt:iso(r.created_at)!};}
   async listSecurityAuditEvents(limit=100):Promise<SecurityAuditEvent[]>{const {rows}=await this.pool.query("SELECT * FROM security_audit_events ORDER BY created_at DESC LIMIT $1",[Math.min(500,Math.max(1,limit))]);return rows.map(r=>this.mapSecurityAuditEvent(r));}

@@ -67,6 +67,21 @@ test("high-risk approval decisions require an explanatory note",async()=>{
  assert.equal(approved.statusCode,200);assert.equal(approved.json().approval.status,"approved");
 });
 
+test("operational readiness reports required and optional dependencies without exposing secrets",async()=>{
+ const response=await app.inject({method:"GET",url:"/api/operations/readiness"});
+ assert.equal(response.statusCode,200);
+ const data=response.json();
+ assert.equal(data.registeredAgents,15);
+ assert.equal(data.checks.find((x:any)=>x.id==="agent_roster").status,"healthy");
+ assert.ok(["healthy","degraded","unhealthy"].includes(data.checks.find((x:any)=>x.id==="storage").status));
+ assert.equal(data.checks.find((x:any)=>x.id==="mission_worker").workerState,"not_started");
+ assert.equal(data.productionReady,false);
+ assert.equal(data.externalActionsEnabled,false);
+ const serialized=JSON.stringify(data);
+ assert.equal(serialized.includes("API_AUTH_TOKEN"),false);
+ assert.equal(serialized.includes("LLM_API_KEY"),false);
+ assert.equal(serialized.includes("REPLICATE_API_TOKEN"),false);
+});
 test("health endpoint responds", async () => {
   const response = await app.inject({ method: "GET", url: "/health" });
   assert.equal(response.statusCode, 200);
