@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: agent-army-hq
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: npm ci && npm run build && npm run db:migrate
+    startCommand: npm run start
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: API_AUTH_TOKEN
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: LLM_PROVIDER
+        value: mock
