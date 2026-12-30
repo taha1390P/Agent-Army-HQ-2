@@ -21,9 +21,9 @@ export interface MissionTask {
   title: string;
   status: TaskStatus;
   output?: string;
-  error?: string;
+  error?: string | undefined;
   startedAt?: string;
-  finishedAt?: string;
+  finishedAt?: string | undefined;
   assignmentScore?: number;
   assignmentReason?: string;
   dependencyIds?: string[];
