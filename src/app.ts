@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { readFile } from "node:fs/promises";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { env, hasLiveProvider, isMockProvider } from "./config/env.js";
 import { registerAgentRoutes } from "./routes/agents.js";
@@ -16,6 +17,10 @@ export async function buildApp() {
     const expectedHash = createHash("sha256").update(env.API_AUTH_TOKEN).digest();
     const suppliedHash = createHash("sha256").update(supplied).digest();
     if (!timingSafeEqual(expectedHash, suppliedHash)) return reply.code(401).send({ error: "Unauthorized" });
+  });
+  app.get("/", async (_request, reply) => {
+    const dashboard = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+    return reply.type("text/html; charset=utf-8").send(dashboard);
   });
   app.get("/health", async () => ({ status: "ok", service: "agent-army-hq", environment: env.NODE_ENV, timestamp: new Date().toISOString() }));
   app.get("/api/system/status", async () => ({
