@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, SaveMemoryInput } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 
 type MissionRow = { id:string; objective:string; status:Mission["status"]; created_at:Date|string; updated_at:Date|string; summary:string|null; error:string|null; execution_mode:Mission["executionMode"] };
@@ -141,6 +141,17 @@ class PostgresStore {
   async decideToolApproval(id:string,status:"approved"|"rejected",decisionNote?:string):Promise<import("../domain/types.js").ToolApproval|undefined>{
     const {rows}=await this.pool.query("UPDATE tool_approvals SET status=$2,decision_note=$3,updated_at=now() WHERE id=$1 AND status='pending' RETURNING *",[id,status,decisionNote??null]);
     return rows[0]?this.mapToolApproval(rows[0]):undefined;
+  }
+  async createQualityReview(input: Omit<QualityReview, "id" | "createdAt">): Promise<QualityReview> {
+    const { rows } = await this.pool.query("INSERT INTO quality_reviews(id,mission_id,task_id,agent_id,score,verdict,flags,summary) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8) RETURNING *", [randomUUID(),input.missionId,input.taskId,input.agentId,input.score,input.verdict,JSON.stringify(input.flags),input.summary]);
+    return this.mapQualityReview(rows[0]);
+  }
+  private mapQualityReview(row:any): QualityReview {
+    return { id:row.id, missionId:row.mission_id, taskId:row.task_id, agentId:row.agent_id, score:row.score, verdict:row.verdict, flags:row.flags, summary:row.summary, createdAt:iso(row.created_at)! };
+  }
+  async listQualityReviews(missionId?: string): Promise<QualityReview[]> {
+    const { rows } = await this.pool.query("SELECT * FROM quality_reviews WHERE ($1::uuid IS NULL OR mission_id=$1) ORDER BY created_at DESC LIMIT 500", [missionId ?? null]);
+    return rows.map(row=>this.mapQualityReview(row));
   }
   async close():Promise<void>{await this.pool.end();}
 }
