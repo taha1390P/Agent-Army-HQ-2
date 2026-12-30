@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { buildApp } from "../src/app.js";
 import { store } from "../src/storage/memory-store.js";
 import { assessReport } from "../src/quality/assessor.js";
+import { buildPerformanceAnalytics } from "../src/analytics/performance.js";
 
 const app = await buildApp();
 after(async () => { await app.close(); });
@@ -314,4 +315,38 @@ test("quality review API evaluates completed mission reports and lists persisted
   assert.equal(listed.statusCode, 200);
   assert.equal(listed.json().reviews.length, 1);
   assert.equal(listed.json().reviews[0].agentId, "writer");
+});
+
+test("performance analytics ranks agents using recorded task and QA data", async () => {
+  const mission = await store.createMission("Collect enough structured data to evaluate specialist performance.", ["writer", "commander"], "mock");
+  const task = mission.tasks.find(item => item.agentId === "writer");
+  assert.ok(task);
+  await store.updateTask(mission.id, task!.id, { status: "completed", output: "A completed report with measurable output." });
+  const assessment = assessReport("This is a detailed report that describes the task outcome, assumptions and limitations. It contains enough context for a reviewer to understand the result and decide what should happen next.");
+  await store.createQualityReview({ missionId: mission.id, taskId: task!.id, agentId: "writer", score: 90, verdict: "pass", flags: [], summary: "Strong structural quality." });
+  const response = await app.inject({ method: "GET", url: "/api/analytics/agents" });
+  assert.equal(response.statusCode, 200);
+  const writer = response.json().agents.find((agent: { agentId: string }) => agent.agentId === "writer");
+  assert.equal(writer.completedTasks, 1);
+  assert.equal(writer.reviews, 1);
+  assert.equal(writer.averageQuality, 90);
+  assert.equal(writer.successRate, 100);
+  assert.ok(writer.performanceIndex > 0);
+  assert.equal(typeof assessment.score, "number");
+});
+
+test("analytics overview reports aggregate mission and review totals", async () => {
+  const response = await app.inject({ method: "GET", url: "/api/analytics/overview" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(typeof response.json().missions, "number");
+  assert.equal(typeof response.json().qualityReviews, "number");
+});
+
+test("performance analytics returns no invented scores for agents without history", () => {
+  const result = buildPerformanceAnalytics([], []);
+  const writer = result.agents.find(agent => agent.agentId === "writer");
+  assert.ok(writer);
+  assert.equal(writer!.averageQuality, null);
+  assert.equal(writer!.performanceIndex, null);
+  assert.equal(writer!.confidence, "low");
 });
