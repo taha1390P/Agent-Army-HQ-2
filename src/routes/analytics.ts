@@ -8,6 +8,7 @@ import { buildKnowledgeGraph } from "../analytics/knowledge-graph.js";
 import { buildStrategyReview } from "../analytics/strategy-advisor.js";
 import { compareMissionStrategies } from "../analytics/strategy-experiments.js";
 import { analyzeStrategyExperiment } from "../analytics/strategy-experiment-analysis.js";
+import { buildAgentIntelligence } from "../analytics/agent-intelligence.js";
 
 export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<void> {
 
@@ -116,6 +117,13 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
     const [mission, history, reviews] = await Promise.all([store.getMission(request.params.missionId), store.listMissions(), store.listQualityReviews()]);
     if (!mission) return reply.code(404).send({error:"Mission not found."});
     return buildStrategyReview(mission, history, reviews);
+  });
+
+  app.get("/api/agent-intelligence",async(request)=>{
+    const query=request.query as {objective?:string};
+    const objective=(query.objective??"").slice(0,1000);
+    const [missions,reviews,lessons]=await Promise.all([store.listMissions(),store.listQualityReviews(),store.listAgentLessons()]);
+    return buildAgentIntelligence(missions,reviews,lessons,objective);
   });
 
   app.get("/api/analytics/agents", async () => {

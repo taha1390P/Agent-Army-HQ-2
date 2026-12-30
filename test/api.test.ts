@@ -5,6 +5,7 @@ import { store } from "../src/storage/memory-store.js";
 import { assessReport } from "../src/quality/assessor.js";
 import { buildPerformanceAnalytics } from "../src/analytics/performance.js";
 import { buildAgentReputation } from "../src/analytics/reputation.js";
+import { buildAgentIntelligence } from "../src/analytics/agent-intelligence.js";
 import { buildAgentSpecialization } from "../src/analytics/specialization.js";
 import { buildKnowledgeGraph } from "../src/analytics/knowledge-graph.js";
 import { retrieveKnowledge } from "../src/analytics/semantic-retrieval.js";
@@ -665,4 +666,35 @@ test("guarded auto evolution activates only a winner that passes quality and lat
   assert.equal(evaluated.json().activated,true);
   assert.equal(evaluated.json().proposal.status,"auto_activated");
   await app.inject({method:"POST",url:"/api/strategy-evolution/policy",payload:{policy:"recommend_only"}});
+});
+
+test("agent intelligence keeps allocation neutral until six QA reviews establish a trend", () => {
+  const missions:any[]=[];
+  const reviews:any[]=[];
+  const baseline=buildAgentIntelligence(missions,reviews);
+  const developer=baseline.agents.find((x:any)=>x.agentId==="developer");
+  assert.equal(developer.trend,"insufficient");
+  assert.equal(developer.adaptiveAdjustment,0);
+  for(let i=0;i<6;i++)reviews.push({id:"trend-"+i,missionId:"m-"+i,taskId:"t-"+i,agentId:"developer",score:i<3?90:40,verdict:"pass",flags:[],summary:"QA evidence",createdAt:new Date(Date.UTC(2026,0,6-i)).toISOString()});
+  const result=buildAgentIntelligence(missions,reviews);
+  const updated=result.agents.find((x:any)=>x.agentId==="developer");
+  assert.equal(updated.trend,"improving");
+  assert.equal(updated.adaptiveAdjustment,6);
+  assert.equal(result.policy.maximumAdjustment,6);
+});
+
+test("agent intelligence reports declining QA trends and clamps their allocation penalty", () => {
+  const reviews:any[]=[];
+  for(let i=0;i<8;i++)reviews.push({id:"decline-"+i,missionId:"m-"+i,taskId:"t-"+i,agentId:"tester",score:i<3?5:100,verdict:"pass",flags:[],summary:"QA evidence",createdAt:new Date(Date.UTC(2026,0,8-i)).toISOString()});
+  const result=buildAgentIntelligence([],reviews);
+  const tester=result.agents.find((x:any)=>x.agentId==="tester");
+  assert.equal(tester.trend,"declining");
+  assert.equal(tester.adaptiveAdjustment,-6);
+});
+
+test("agent intelligence endpoint exposes all specialists and bounded policy", async () => {
+  const response=await app.inject({method:"GET",url:"/api/agent-intelligence"});
+  assert.equal(response.statusCode,200);
+  assert.equal(response.json().agents.length,14);
+  assert.equal(response.json().policy.maximumAdjustment,6);
 });

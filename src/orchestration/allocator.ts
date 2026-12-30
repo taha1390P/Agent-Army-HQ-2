@@ -2,7 +2,8 @@ import { AGENTS } from "../agents/registry.js";
 import type { AgentAssignment, AgentRecord, Mission, QualityReview } from "../domain/types.js";
 import { buildAgentReputation } from "../analytics/reputation.js";
 import { buildAgentSpecialization } from "../analytics/specialization.js";
-export interface AllocationResult { agentIds:string[]; assignments:Record<string,AgentAssignment>; mode:"auto"|"all"|"manual"; candidates:Array<{agentId:string;score:number;relevance:number;performance:number;availability:number;selected:boolean;reason:string}>; }
+import { buildAgentIntelligence } from "../analytics/agent-intelligence.js";
+export interface AllocationResult { agentIds:string[]; assignments:Record<string,AgentAssignment>; mode:"auto"|"all"|"manual"; candidates:Array<{agentId:string;score:number;relevance:number;performance:number;availability:number;trendAdjustment:number;selected:boolean;reason:string}>; }
 const profiles:Record<string,string[]> = {
 architect:["architecture","architect","system design","technical design","معماری","طراحی سیستم","ساختار نرم افزار","زیرساخت"],
 security:["security","secure","vulnerability","threat","privacy","authentication","authorization","امنیت","آسیب پذیری","تهدید","حریم خصوصی","احراز هویت"],
@@ -23,6 +24,7 @@ const fallback=["planner","researcher","writer","tester","qa-monitor"];
 const clean=(value:string)=>value.toLocaleLowerCase().replace(/[\u200c\s]+/g," ").trim();
 export function allocateAgents(objective:string,agents:AgentRecord[],missions:Mission[],reviews:QualityReview[],mode:"auto"|"all"|"manual"="auto",manualIds:string[]=[]):AllocationResult{
  const reputation=buildAgentReputation(missions,reviews).agents,stats=new Map(reputation.map(x=>[x.agentId,x]));
+ const intelligence=buildAgentIntelligence(missions,reviews,[],objective).agents,intelligenceStats=new Map(intelligence.map(x=>[x.agentId,x]));
  const specialization=buildAgentSpecialization(missions,reviews,objective).agents,skillStats=new Map(specialization.map(x=>[x.agentId,x]));
  const active=agents.filter(a=>a.id!=="commander"&&a.status!=="disabled"),text=clean(objective);
  const matched=Object.entries(profiles).map(([agentId,terms])=>({agentId,hits:terms.filter(term=>text.includes(clean(term)))})).filter(x=>x.hits.length>0);
@@ -33,10 +35,10 @@ export function allocateAgents(objective:string,agents:AgentRecord[],missions:Mi
  const scored=active.map(agent=>{
   const rel=relevance.get(agent.id)??0,stat=stats.get(agent.id),trust=stat?.trustScore??50,skill=skillStats.get(agent.id),matchedSkills=skill?.skills.filter(x=>x.objectiveMatch)??[],skillFit=matchedSkills.length?Math.max(...matchedSkills.map(x=>x.proficiency??50)):50;
   const confidence=stat?.confidence==="high"?1:stat?.confidence==="medium"?0.75:stat?.confidence==="low"?0.45:0.35,trustAdjusted=50+(trust-50)*confidence;
-  const availability=agent.status==="idle"?100:35,score=Math.round(rel*0.68+trustAdjusted*0.17+skillFit*0.07+availability*0.08-(agent.status==="working"?8:0));
+  const availability=agent.status==="idle"?100:35,trendAdjustment=intelligenceStats.get(agent.id)?.adaptiveAdjustment??0,adjustedPerformance=Math.max(0,Math.min(100,trustAdjusted+trendAdjustment)),score=Math.round(rel*0.68+adjustedPerformance*0.17+skillFit*0.07+availability*0.08-(agent.status==="working"?8:0));
   const hits=matched.find(x=>x.agentId===agent.id)?.hits??[];
-  const reason=hits.length?"تطابق تخصص با موضوع ("+hits.slice(0,3).join("، ")+")؛ ارتباط "+rel+"/100، اعتماد تعدیل‌شده "+Math.round(trustAdjusted)+"/100، تناسب مهارت "+Math.round(skillFit)+"/100 و وضعیت "+(agent.status==="idle"?"آزاد":"مشغول")+".":"نقش پشتیبان برای پوشش "+(agent.id==="planner"?"برنامه‌ریزی":agent.id==="tester"?"اعتبارسنجی":agent.id==="qa-monitor"?"کنترل کیفیت":"وظایف عمومی")+"؛ ارتباط پایه "+rel+"/100 و اعتماد تعدیل‌شده "+Math.round(trustAdjusted)+"/100 و تناسب مهارت "+Math.round(skillFit)+"/100.";
-  return {agentId:agent.id,score,relevance:rel,performance:Math.round(trustAdjusted),availability,selected:false,reason};
+  const trendLabel=trendAdjustment>0?"روند QA رو به بهبود":trendAdjustment<0?"روند QA نزولی":"روند QA بدون تغییر قابل اتکا";\n  const reason=hits.length?"تطابق تخصص با موضوع ("+hits.slice(0,3).join("، ")+")؛ ارتباط "+rel+"/100، اعتماد تعدیل‌شده "+Math.round(trustAdjusted)+"/100، تناسب مهارت "+Math.round(skillFit)+"/100 و "+trendLabel+" ("+(trendAdjustment>0?"+":"")+trendAdjustment+"). وضعیت "+(agent.status==="idle"?"آزاد":"مشغول")+".":"نقش پشتیبان برای پوشش "+(agent.id==="planner"?"برنامه‌ریزی":agent.id==="tester"?"اعتبارسنجی":agent.id==="qa-monitor"?"کنترل کیفیت":"وظایف عمومی")+"؛ ارتباط پایه "+rel+"/100، اعتماد تعدیل‌شده "+Math.round(trustAdjusted)+"/100، تناسب مهارت "+Math.round(skillFit)+"/100 و "+trendLabel+".";
+  return {agentId:agent.id,score,relevance:rel,performance:Math.round(adjustedPerformance),availability,trendAdjustment,selected:false,reason};
  }).sort((a,b)=>b.score-a.score||a.agentId.localeCompare(b.agentId));
  let selected:string[];
  if(mode==="all")selected=active.map(a=>a.id);

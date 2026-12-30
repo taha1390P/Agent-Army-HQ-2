@@ -242,3 +242,14 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - Manual activation and rejection endpoints preserve an auditable proposal history. Activation affects new auto-allocation missions only.
 - PostgreSQL migration: `017_autonomous_strategy_evolution.sql`.
 - This stage selects among the four existing strategy profiles; it does not invent or train new allocation weights. The evidence is mission-level and objectives are not difficulty-stratified.
+
+
+## Stage 33 — Self-Optimizing Agent Intelligence
+
+- Adds explainable per-agent intelligence profiles combining task outcomes, linked QA reviews, specialization matches, and approved/pending lesson counts.
+- Recent QA trend is measured against the previous three reviews. No allocation change occurs until both windows contain at least three reviews.
+- Trend adjustment is bounded to ±6 points and is integrated into the performance component used by automatic allocation and strategy ranking.
+- Dashboard exposes trend, evidence windows, adjustment, confidence, strongest skill, and lesson counts.
+- `GET /api/agent-intelligence` provides the profiles; optional `objective` query parameter exposes matching skills.
+- No model training, no self-modifying prompts, and no fabricated expertise. Lesson content does not directly change numeric trust or allocation scores.
+- Profiles are computed from existing mission and QA history; no database migration is required.
