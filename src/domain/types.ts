@@ -66,3 +66,22 @@ export interface MissionJob {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface AgentMemory {
+  id: string;
+  scope: "agent" | "shared";
+  scopeId: string;
+  key: string;
+  content: string;
+  importance: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveMemoryInput {
+  scope: "agent" | "shared";
+  scopeId: string;
+  key: string;
+  content: string;
+  importance?: number;
+}
