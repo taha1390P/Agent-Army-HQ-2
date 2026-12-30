@@ -43,3 +43,16 @@ test("execution is blocked when no provider is configured", async () => {
   const response = await app.inject({ method: "POST", url: `/api/missions/${missionId}/run` });
   assert.equal(response.statusCode, 503);
 });
+
+test("mission event history records creation", async () => {
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/missions",
+    payload: { objective: "Verify mission event history is recorded and readable." }
+  });
+  const missionId = created.json().mission.id;
+  const response = await app.inject({ method: "GET", url: `/api/missions/${missionId}/events` });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().events.length, 1);
+  assert.equal(response.json().events[0].type, "mission.created");
+});
