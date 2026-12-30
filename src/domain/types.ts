@@ -108,3 +108,27 @@ export interface CreateToolApprovalInput {
   payloadSummary: string;
   risk: ToolRisk;
 }
+
+
+export type AgentMessageKind = "handoff" | "question" | "review" | "response" | "broadcast";
+export type AgentMessageStatus = "sent" | "read" | "resolved";
+export interface AgentMessage {
+  id: string;
+  missionId?: string;
+  senderAgentId: string;
+  recipientAgentId: string;
+  kind: AgentMessageKind;
+  subject: string;
+  content: string;
+  status: AgentMessageStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface CreateAgentMessageInput {
+  missionId?: string;
+  senderAgentId: string;
+  recipientAgentId: string;
+  kind: AgentMessageKind;
+  subject: string;
+  content: string;
+}
