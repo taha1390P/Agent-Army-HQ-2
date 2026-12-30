@@ -87,3 +87,15 @@ The tool registry declares web research, image generation, video generation, wor
 - Provider errors are returned as sanitized guidance; raw upstream response bodies are not exposed by this diagnostic endpoint.
 - Configure `LLM_PROVIDER=openai-compatible`, `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` as server environment variables. Do not commit credentials or paste them into source files.
 - The mock provider can test the wiring, but it is not a real model connection.
+
+
+## Stage 9 — Approval-gated web research
+
+- The research adapter uses Tavily's search API with a 12-second timeout and a maximum of five normalized results.
+- Configure `WEB_RESEARCH_API_KEY` on the server. The secret is never returned by status endpoints or sent to the browser.
+- `GET /api/research/status` reports provider readiness without exposing credentials.
+- `POST /api/research/search` requires an approval ID and the exact query text that was approved. Approval records are consumed atomically after one search attempt; a consumed approval cannot be reused.
+- Search output is normalized to title, HTTP(S) URL, bounded snippet, optional score/date, and optional short answer. Raw provider payloads are not returned.
+- Create a `web-research` approval using `POST /api/approvals` with `requestedByAgentId: "researcher"` and `payloadSummary` equal to the exact query. Approve it with `PATCH /api/approvals/:id`, then call `POST /api/research/search` with the same query and approval ID.
+- PostgreSQL installations must run `npm run db:migrate` to apply `006_research_approval_execution.sql`. The migration adds the one-time `executed` approval state.
+- A configured API key is required for live research. Tests do not make paid external calls.
