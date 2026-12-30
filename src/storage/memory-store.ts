@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 import { attachTaskDependencies } from "../orchestration/dependency-graph.js";
 import type { MissionTaskPlan } from "../domain/types.js";
@@ -15,15 +15,17 @@ class MemoryStore {
   private readonly missionDebates = new Map<string, import("../domain/types.js").MissionDebate[]>();
   private readonly agentLessons = new Map<string, AgentLesson>();
   private readonly approvals = new Map<string, import('../domain/types.js').ToolApproval>();
+  private readonly strategyVersions = new Map<string,StrategyVersion>();
+  private readonly strategyRuns = new Map<string,StrategyRun>();
 
-  async initialize(): Promise<void> {}
+  async initialize(): Promise<void> { if(![...this.strategyVersions.values()].some(x=>x.status==="active")){const now=new Date().toISOString();const item:StrategyVersion={id:randomUUID(),key:"balanced",name:"Default balanced",version:1,status:"active",createdAt:now,activatedAt:now};this.strategyVersions.set(item.id,item);} }
   async listAgents(): Promise<AgentRecord[]> { return [...this.agents.values()]; }
   async getAgent(id: string): Promise<AgentRecord | undefined> { return this.agents.get(id); }
   async setAgentStatus(id: string, status: AgentRecord["status"]): Promise<void> {
     const agent = this.agents.get(id);
     if (agent) this.agents.set(id, { ...agent, status });
   }
-  async createMission(objective: string, agentIds: string[], executionMode: Mission["executionMode"], assignments: Record<string, AgentAssignment> = {}, taskPlans?: MissionTaskPlan[]): Promise<Mission> {
+  async createMission(objective: string, agentIds: string[], executionMode: Mission["executionMode"], assignments: Record<string, AgentAssignment> = {}, taskPlans?: MissionTaskPlan[], strategyVersionId?:string): Promise<Mission> {
     const now = new Date().toISOString();
     const planByAgent = new Map((taskPlans ?? []).map(plan => [plan.agentId,plan]));
     const explicitDependencies = taskPlans ? Object.fromEntries(taskPlans.map(plan => [plan.agentId,plan.dependsOn])) : undefined;
@@ -31,7 +33,7 @@ class MemoryStore {
       const plan = planByAgent.get(agentId);
       return { id: randomUUID(), agentId, title: plan?.title ?? this.agents.get(agentId)?.title ?? agentId, status: "queued", ...(plan ? { taskBrief:plan.brief, acceptanceCriteria:plan.acceptanceCriteria } : {}), ...(assignments[agentId]?.score !== undefined ? { assignmentScore: assignments[agentId].score } : {}), ...(assignments[agentId]?.reason ? { assignmentReason: assignments[agentId].reason } : {}) };
     }), explicitDependencies);
-    const mission: Mission = { id: randomUUID(), objective, status: "queued", createdAt: now, updatedAt: now, tasks, executionMode };
+    const mission: Mission = { id: randomUUID(), objective, status: "queued", createdAt: now, updatedAt: now, tasks, executionMode, ...(strategyVersionId?{strategyVersionId}:{}) };
     this.missions.set(mission.id, mission);
     await this.addEvent(mission.id, { type: "mission.created", message: "Mission created and queued." });
     return mission;
@@ -153,6 +155,13 @@ class MemoryStore {
   async listQualityReviews(missionId?: string): Promise<QualityReview[]> {
     return [...this.qualityReviews.values()].filter(item => !missionId || item.missionId === missionId).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
   }
+
+
+  async listStrategyVersions():Promise<StrategyVersion[]>{return [...this.strategyVersions.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}
+  async createStrategyVersion(input:{key:StrategyKey;name:string}):Promise<StrategyVersion>{const version=1+Math.max(0,...[...this.strategyVersions.values()].filter(x=>x.key===input.key).map(x=>x.version));const item:StrategyVersion={id:randomUUID(),...input,version,status:"draft",createdAt:new Date().toISOString()};this.strategyVersions.set(item.id,item);return item;}
+  async activateStrategyVersion(id:string):Promise<StrategyVersion|undefined>{const target=this.strategyVersions.get(id);if(!target)return undefined;const now=new Date().toISOString();for(const [key,item] of this.strategyVersions)this.strategyVersions.set(key,{...item,status:item.id===id?"active":"archived",...(item.id===id?{activatedAt:now}:{})});return this.strategyVersions.get(id);}
+  async recordStrategyRun(input:Omit<StrategyRun,"id"|"createdAt">):Promise<StrategyRun>{const old=[...this.strategyRuns.values()].find(x=>x.missionId===input.missionId);const item:StrategyRun={id:old?.id??randomUUID(),...input,createdAt:old?.createdAt??new Date().toISOString()};this.strategyRuns.set(item.id,item);return item;}
+  async listStrategyRuns(strategyVersionId?:string):Promise<StrategyRun[]>{return [...this.strategyRuns.values()].filter(x=>!strategyVersionId||x.strategyVersionId===strategyVersionId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}
 
   async createAgentLesson(input:CreateAgentLessonInput):Promise<AgentLesson>{const old=[...this.agentLessons.values()].find(x=>x.missionId===input.missionId&&x.taskId===input.taskId&&x.lessonKey===input.lessonKey);if(old)return old;const item:AgentLesson={id:randomUUID(),...input,status:"pending",createdAt:new Date().toISOString()};this.agentLessons.set(item.id,item);return item;}
   async listAgentLessons(agentId?:string,status?:AgentLesson["status"],limit=100):Promise<AgentLesson[]>{return [...this.agentLessons.values()].filter(x=>(!agentId||x.agentId===agentId)&&(!status||x.status===status)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,Math.min(200,Math.max(1,limit)));}

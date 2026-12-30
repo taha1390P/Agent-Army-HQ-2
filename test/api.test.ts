@@ -557,3 +557,32 @@ test("strategy lab API validates objective and returns comparison", async () => 
   assert.equal(valid.statusCode,200);
   assert.equal(valid.json().strategies.length,4);
 });
+
+test("strategy versions can be drafted, activated and rolled back", async () => {
+  const before=await app.inject({method:"GET",url:"/api/strategy-lab/versions"});
+  assert.equal(before.statusCode,200);
+  assert.ok(before.json().active);
+  const created=await app.inject({method:"POST",url:"/api/strategy-lab/versions",payload:{key:"coverage_first",name:"Coverage trial"}});
+  assert.equal(created.statusCode,201);
+  const version=created.json().version;
+  assert.equal(version.status,"draft");
+  const activated=await app.inject({method:"POST",url:"/api/strategy-lab/versions/"+version.id+"/activate"});
+  assert.equal(activated.statusCode,200);
+  assert.equal(activated.json().version.status,"active");
+  const rollback=await app.inject({method:"POST",url:"/api/strategy-lab/rollback"});
+  assert.equal(rollback.statusCode,200);
+  assert.equal(rollback.json().version.key,"balanced");
+});
+
+test("strategy version API rejects invalid strategy keys and names", async () => {
+  const response=await app.inject({method:"POST",url:"/api/strategy-lab/versions",payload:{key:"magic",name:"x"}});
+  assert.equal(response.statusCode,400);
+});
+
+test("new auto missions snapshot the active strategy version", async () => {
+  const active=(await app.inject({method:"GET",url:"/api/strategy-lab/versions"})).json().active;
+  const response=await app.inject({method:"POST",url:"/api/missions",payload:{objective:"Build a secure API and test authentication",selectionMode:"auto"}});
+  assert.equal(response.statusCode,201);
+  assert.equal(response.json().mission.strategyVersionId,active.id);
+  assert.equal(response.json().allocation.strategyVersion.id,active.id);
+});

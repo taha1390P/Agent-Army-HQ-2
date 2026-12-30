@@ -208,3 +208,14 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - Each scenario ranks currently available specialists using transparent relevance, performance/trust, and availability weights, then reports its selected team, historical success/structural-QA context, evidence count, confidence, and trade-offs.
 - The HQ dashboard includes a Strategy Experiment Lab panel. Comparison does not call an LLM provider and does not incur model-generation charges.
 - Scores are weighted scenario estimates, not measured A/B outcomes or causal performance predictions. No strategy is automatically deployed. Actual A/B evaluation requires controlled runs and recorded latency/cost/outcome data.
+
+
+## Stage 30 — Versioned Strategy Trials
+
+- Strategy profiles can be stored as immutable draft versions, activated for future auto-allocation missions, and rolled back to the previously activated version.
+- Each auto-allocation mission snapshots the active strategy version. Manual/all-agent missions are not attributed to an allocator strategy.
+- The mission planner applies the active profile weights to relevance, trust/performance, and availability ranking, and preserves the selected team through validated LLM planning or deterministic fallback.
+- Completed strategy-tagged missions record elapsed execution time, completed/failed task counts, average structural QA score, output characters, and an approximate token count (characters / 4).
+- Actual provider cost is deliberately null unless a provider supplies a real cost measurement. No dollar cost is fabricated.
+- PostgreSQL migration: `015_strategy_experiment_versions.sql`. Run the migration before deploying this version.
+- This is versioned operational measurement, not yet a statistically controlled randomized A/B experiment. Task difficulty, model variability, and provider-level cost/latency are not fully normalized.

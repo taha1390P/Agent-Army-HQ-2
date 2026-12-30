@@ -46,6 +46,7 @@ export interface Mission {
   summary?: string;
   error?: string;
   executionMode: "live" | "mock" | "not_configured";
+  strategyVersionId?: string;
 }
 
 export interface MissionDebateEntry { agentId:string; response:string; }
@@ -162,3 +163,7 @@ export interface QualityReview {
 export type AgentLessonStatus = "pending" | "approved" | "rejected";
 export interface AgentLesson { id:string; agentId:string; missionId:string; taskId:string; lessonKey:string; category:"quality"|"workflow"|"reliability"; lesson:string; evidence:string; tags:string[]; status:AgentLessonStatus; createdAt:string; reviewedAt?:string; }
 export interface CreateAgentLessonInput { agentId:string; missionId:string; taskId:string; lessonKey:string; category:AgentLesson["category"]; lesson:string; evidence:string; tags:string[]; }
+
+export type StrategyKey = "balanced" | "quality_first" | "coverage_first" | "availability_first";
+export interface StrategyVersion { id:string; key:StrategyKey; name:string; version:number; status:"draft"|"active"|"archived"; createdAt:string; activatedAt?:string; }
+export interface StrategyRun { id:string; missionId:string; strategyVersionId:string; status:"completed"|"failed"; durationMs:number; completedTasks:number; failedTasks:number; averageStructuralQuality:number|null; outputCharacters:number; estimatedTokens:number; actualCostUsd:number|null; createdAt:string; }
