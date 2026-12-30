@@ -144,3 +144,8 @@ Mission creation now persists an explicit dependency graph for each task. Engine
 ## Stage 20: Dynamic task planning
 
 Mission creation now asks the configured LLM to produce a structured plan: focused specialist assignments, task briefs, measurable acceptance criteria, and explicit dependencies. The plan is validated against the allowed agent roster, duplicate assignments, missing dependencies, cycles, and selection-mode constraints before it can be persisted. Invalid or unavailable model output falls back to the deterministic allocator; the API exposes whether the plan came from the LLM or the fallback. Task briefs and acceptance criteria are persisted and included in specialist prompts. Run migration `012_dynamic_task_planning` before deploying. A mock provider is not evidence of genuine AI planning.
+
+
+## Stage 21: Adaptive mission control
+
+The mission runner now performs up to two bounded adaptation rounds after its initial dependency pass. It can retry a failed specialist once, request one revision when the latest structural QA score is below 60 or verdict is `fail`, release tasks blocked by a recovering prerequisite, and refresh completed downstream tasks after an upstream revision. Each decision is recorded as a `mission.adaptation` event and corrective instructions are appended to the task brief. The Commander synthesizes the final report after adaptation. The read-only `GET /api/missions/:id/control` endpoint previews eligible actions and exposes the current policy limits. This is bounded rule-based control using structural QA signals, not semantic fact verification or unrestricted self-modifying autonomy. Run migration `013_adaptive_mission_control` before deploying.

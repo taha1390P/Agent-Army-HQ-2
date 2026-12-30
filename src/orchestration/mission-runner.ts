@@ -7,6 +7,7 @@ import { getVideoGenerationStatus, generateVideo } from "../integrations/video-g
 import { store } from "../storage/memory-store.js";
 import { assessReport } from "../quality/assessor.js";
 import { buildLessonsFromReview } from "../learning/lesson-builder.js";
+import { applyAdaptiveActions, planAdaptiveActions } from "./adaptive-controller.js";
 
 const MAX_CONCURRENCY = 4;
 
@@ -190,7 +191,18 @@ export async function runMission(missionId: string): Promise<void> {
   }
   const retryReadyMission = await store.getMission(missionId);
   await runDependencyPool(retryReadyMission ?? mission);
-  if (commanderTask && (commanderTask.status !== "completed" || unfinishedSpecialists)) await runCommander(missionId, mission.objective, commanderTask);
+  for (let round=0;round<2;round++) {
+    const adaptiveMission=await store.getMission(missionId);
+    if(!adaptiveMission)break;
+    const reviews=await store.listQualityReviews(missionId);
+    const actions=planAdaptiveActions(adaptiveMission,reviews,1);
+    if(!actions.length)break;
+    await applyAdaptiveActions(adaptiveMission,actions,(id,taskId,patch)=>store.updateTask(id,taskId,patch),(id,event)=>store.addEvent(id,event));
+    const refreshed=await store.getMission(missionId);
+    if(!refreshed)break;
+    await runDependencyPool(refreshed);
+  }
+  if (commanderTask) await runCommander(missionId, mission.objective, commanderTask);
   const finished = await store.getMission(missionId);
   if (!finished) return;
   const completed = finished.tasks.filter((task) => task.status === "completed");

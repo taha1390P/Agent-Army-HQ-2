@@ -4,6 +4,7 @@ import { AGENTS } from "../agents/registry.js";
 import { getLlmProvider } from "../providers/llm.js";
 import { store } from "../storage/memory-store.js";
 import { planMission } from "../orchestration/mission-planner.js";
+import { planAdaptiveActions } from "../orchestration/adaptive-controller.js";
 const createSchema=z.object({objective:z.string().trim().min(8).max(10_000),agentIds:z.array(z.string()).min(1).max(15).optional(),selectionMode:z.enum(["auto","all","manual"]).optional()});
 export async function registerMissionRoutes(app:FastifyInstance):Promise<void>{
  app.post("/api/missions",async(request,reply)=>{
@@ -23,5 +24,6 @@ export async function registerMissionRoutes(app:FastifyInstance):Promise<void>{
  app.get("/api/missions",async()=>({missions:await store.listMissions()}));
  app.get<{Params:{id:string}}>("/api/missions/:id",async(request,reply)=>{const mission=await store.getMission(request.params.id);if(!mission)return reply.code(404).send({error:"Mission not found"});return{mission,job:await store.getMissionJob(mission.id)};});
  app.get<{Params:{id:string}}>("/api/missions/:id/events",async(request,reply)=>{const mission=await store.getMission(request.params.id);if(!mission)return reply.code(404).send({error:"Mission not found"});return{missionId:mission.id,events:await store.listEvents(mission.id)};});
+ app.get<{Params:{id:string}}>("/api/missions/:id/control",async(request,reply)=>{const mission=await store.getMission(request.params.id);if(!mission)return reply.code(404).send({error:"Mission not found"});const reviews=await store.listQualityReviews(mission.id);return{missionId:mission.id,policy:{maxRevisionsPerTask:1,maxAdaptationRounds:2,lowQualityThreshold:60},actions:planAdaptiveActions(mission,reviews),tasks:mission.tasks.map(t=>({taskId:t.id,agentId:t.agentId,status:t.status,revisionCount:t.revisionCount??0}))};});
  app.post<{Params:{id:string}}>("/api/missions/:id/run",async(request,reply)=>{const mission=await store.getMission(request.params.id);if(!mission)return reply.code(404).send({error:"Mission not found"});if(mission.status==="running")return reply.code(409).send({error:"Mission is already running"});if(!getLlmProvider())return reply.code(503).send({error:"LLM provider not configured",required:["LLM_PROVIDER","LLM_API_KEY","LLM_MODEL"]});await store.enqueueMissionJob(mission.id);return reply.code(202).send({missionId:mission.id,status:"queued",message:"Mission added to the background worker queue."});});
 }

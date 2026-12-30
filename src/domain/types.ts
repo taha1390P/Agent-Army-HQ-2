@@ -31,6 +31,7 @@ export interface MissionTask {
   taskBrief?: string;
   acceptanceCriteria?: string[];
   dependencyIds?: string[];
+  revisionCount?: number;
 }
 
 export interface AgentAssignment { score?: number; reason: string; }
@@ -50,7 +51,7 @@ export interface Mission {
 export interface MissionEvent {
   id: string;
   missionId: string;
-  type: "mission.created" | "mission.started" | "task.started" | "task.completed" | "task.failed" | "mission.completed" | "mission.failed";
+  type: "mission.created" | "mission.started" | "task.started" | "task.completed" | "task.failed" | "mission.adaptation" | "mission.completed" | "mission.failed";
   message: string;
   agentId?: string;
   taskId?: string;
