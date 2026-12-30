@@ -69,3 +69,32 @@ test("mission queue claims jobs once and completes them", async () => {
   await store.completeMissionJob(queued.id, "test-worker");
   assert.equal((await store.getMissionJob(mission.id))?.status, "completed");
 });
+
+test("agent memory API stores private and shared memories", async () => {
+  const privateResponse = await app.inject({
+    method: "POST",
+    url: "/api/memory",
+    payload: { scope: "agent", scopeId: "commander", key: "test:commander", content: "Remember to distinguish verified facts from assumptions.", importance: 4 }
+  });
+  assert.equal(privateResponse.statusCode, 201);
+  const sharedResponse = await app.inject({
+    method: "POST",
+    url: "/api/memory",
+    payload: { scope: "shared", scopeId: "shared", key: "test:shared", content: "Use concise executive summaries.", importance: 3 }
+  });
+  assert.equal(sharedResponse.statusCode, 201);
+  const privateList = await app.inject({ method: "GET", url: "/api/memory?scope=agent&scopeId=commander" });
+  assert.ok(privateList.json().memories.some((memory: { key: string }) => memory.key === "test:commander"));
+  assert.ok(!privateList.json().memories.some((memory: { key: string }) => memory.key === "test:shared"));
+  const sharedList = await app.inject({ method: "GET", url: "/api/memory?scope=shared&scopeId=shared" });
+  assert.ok(sharedList.json().memories.some((memory: { key: string }) => memory.key === "test:shared"));
+});
+
+test("agent memory API rejects unknown agent scopes", async () => {
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/memory",
+    payload: { scope: "agent", scopeId: "not-an-agent", key: "bad", content: "This must be rejected." }
+  });
+  assert.equal(response.statusCode, 400);
+});
