@@ -3,30 +3,23 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { env, hasLiveProvider, isMockProvider } from "./config/env.js";
 import { registerAgentRoutes } from "./routes/agents.js";
 import { registerMissionRoutes } from "./routes/missions.js";
+import { store } from "./storage/memory-store.js";
 
 export function buildApp() {
   if (env.NODE_ENV === "production" && !env.API_AUTH_TOKEN) throw new Error("API_AUTH_TOKEN must be configured in production.");
   const app = Fastify({ logger: false, bodyLimit: 1_048_576 });
   app.addHook("onRequest", async (request, reply) => {
     if (!request.url.startsWith("/api/") || !env.API_AUTH_TOKEN) return;
-    const supplied = request.headers.authorization?.replace(/^Bearer\s+/i, "") ?? "";
+    const supplied = request.headers.authorization?.replace(/^Bearer\\s+/i, "") ?? "";
     const expectedHash = createHash("sha256").update(env.API_AUTH_TOKEN).digest();
     const suppliedHash = createHash("sha256").update(supplied).digest();
     if (!timingSafeEqual(expectedHash, suppliedHash)) return reply.code(401).send({ error: "Unauthorized" });
   });
-  app.get("/health", async () => ({
-    status: "ok",
-    service: "agent-army-hq",
-    environment: env.NODE_ENV,
-    timestamp: new Date().toISOString()
-  }));
+  app.get("/health", async () => ({ status: "ok", service: "agent-army-hq", environment: env.NODE_ENV, timestamp: new Date().toISOString() }));
   app.get("/api/system/status", async () => ({
-    service: "Agent Army HQ",
-    version: "0.1.0",
-    registeredAgents: 15,
+    service: "Agent Army HQ", version: "0.1.0", registeredAgents: 15,
     provider: hasLiveProvider ? "openai-compatible" : isMockProvider ? "mock" : "not-configured",
-    persistence: "in-memory",
-    externalActionsEnabled: false
+    persistence: "in-memory", externalActionsEnabled: false
   }));
   app.register(async (instance) => {
     await registerAgentRoutes(instance);
