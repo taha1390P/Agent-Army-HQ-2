@@ -17,7 +17,7 @@ export async function registerMissionRoutes(app:FastifyInstance):Promise<void>{
   const planning=await planMission(parsed.data.objective,agents,missions,reviews,mode,requested);
   const provider=getLlmProvider(),executionMode=provider?(process.env.LLM_PROVIDER==="mock"?"mock":"live"):"not_configured";
   const mission=await store.createMission(parsed.data.objective,planning.agentIds,executionMode,planning.assignments,planning.taskPlans);
-  await store.addEvent(mission.id,{type:"mission.created",message:"Mission plan ("+planning.source+") selected: "+planning.agentIds.join(", ")+". "+planning.rationale});
+  await store.addEvent(mission.id,{type:"mission.created",message:"Smart allocation + mission plan ("+planning.source+") selected: "+planning.agentIds.join(", ")+". "+planning.rationale});
   return reply.code(201).send({mission,canRun:Boolean(provider),planning:{source:planning.source,rationale:planning.rationale,...(planning.warning?{warning:planning.warning}:{})},allocation:{mode,selected:planning.agentIds.map(id=>({agentId:id,...planning.assignments[id]}))},message:provider?"Mission planned and queued. Start execution with POST /api/missions/:id/run.":"Mission saved, but no LLM provider is configured."});
  });
  app.get("/api/missions",async()=>({missions:await store.listMissions()}));
