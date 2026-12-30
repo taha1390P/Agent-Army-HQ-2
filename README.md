@@ -1,33 +1,15 @@
 # Agent Army HQ
 
-A provider-agnostic multi-agent orchestration platform designed for a 15-agent autonomous team.
+A provider-agnostic multi-agent orchestration service. The initial runtime includes 15 specialist roles, a Commander synthesis stage, bounded parallel task execution, a Fastify API, and optional PostgreSQL persistence.
 
-## Project status
+## Requirements
 
-**Foundation scaffold** — the repository and initial TypeScript service skeleton are being established. Agent execution is not yet enabled until an LLM provider is configured and the orchestration flow is tested.
+- Node.js 20+
+- npm
+- Optional PostgreSQL 14+ database for durable mission/task history
+- An OpenAI-compatible model endpoint and API key for live execution
 
-## Planned architecture
-
-- **Commander** — receives missions, decomposes them, delegates work, and consolidates results.
-- **Agent registry** — defines 15 specialist roles and their capabilities.
-- **Orchestrator** — schedules tasks, tracks dependencies, retries recoverable failures, and enforces budgets.
-- **Provider adapter** — supports configurable LLM providers through environment-based credentials.
-- **Tool gateway** — controlled access to MCP and external tools.
-- **Approval and audit** — human approval for sensitive actions and an immutable activity trail.
-- **Persistence** — mission, task, agent, and event storage.
-- **Dashboard API** — status, mission history, and agent observability.
-
-## Development principles
-
-1. Never commit API keys or secrets.
-2. External, destructive, or costly actions require explicit policy checks and, where configured, human approval.
-3. Enforce per-mission limits for tokens, time, retries, and tool calls.
-4. Start with a tested end-to-end flow, then scale the same runtime to all 15 registered roles.
-5. Keep provider integrations replaceable; credentials are supplied through environment variables.
-
-## Getting started
-
-Requirements: Node.js 20+ and npm.
+## Local setup
 
 ```bash
 npm install
@@ -35,8 +17,41 @@ cp .env.example .env
 npm run dev
 ```
 
-The initial service exposes a health endpoint at `GET /health`.
+Without a configured model provider, missions can be created but live execution is disabled. Set `LLM_PROVIDER=openai-compatible`, `LLM_API_KEY`, `LLM_MODEL`, and optionally `LLM_BASE_URL` in your local `.env` file. Never commit `.env`.
 
-## Configuration
+For local-only orchestration tests, `LLM_PROVIDER=mock` produces clearly labelled mock output, not genuine AI analysis.
 
-See [`.env.example`](.env.example). Do not put real credentials in Git.
+## PostgreSQL persistence
+
+Set `DATABASE_URL` to a PostgreSQL connection string. Then run:
+
+```bash
+npm run db:migrate
+npm run dev
+```
+
+When `DATABASE_URL` is absent, the service uses an in-memory store and all mission history is lost on restart. When configured, mission records, task reports, and agent runtime statuses are stored in PostgreSQL.
+
+## API
+
+- `GET /health` — health check
+- `GET /api/system/status` — runtime configuration summary
+- `GET /api/agents` — list registered agents
+- `POST /api/missions` — create a mission
+- `GET /api/missions` — list recent missions
+- `GET /api/missions/:id` — inspect a mission
+- `POST /api/missions/:id/run` — start mission execution
+
+If `API_AUTH_TOKEN` is set, all `/api/*` routes require `Authorization: Bearer <token>`. Production mode refuses to start without an API token.
+
+## Safety and current limitations
+
+The runtime does not execute shell commands, browse websites, invoke MCP tools, or perform external actions yet. Those integrations require explicit scoped credentials, per-tool permissions, approval gates, audit events, and budget controls. PostgreSQL stores mission data but a durable distributed job queue, authentication identities/roles, and multi-instance worker locking are still future milestones.
+
+## Quality checks
+
+```bash
+npm run typecheck
+npm test
+npm run build
+```
