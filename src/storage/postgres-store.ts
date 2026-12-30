@@ -59,7 +59,7 @@ class PostgresStore {
 
   async enqueueMissionJob(missionId:string,maxAttempts=3):Promise<MissionJob>{
     const {rows}=await this.pool.query(
-      "INSERT INTO mission_jobs(id,mission_id,status,max_attempts) VALUES($1,$2,'queued',$3) ON CONFLICT(mission_id) DO UPDATE SET status=CASE WHEN mission_jobs.status='running' THEN 'running' ELSE 'queued' END,available_at=CASE WHEN mission_jobs.status='running' THEN mission_jobs.available_at ELSE now() END,locked_at=CASE WHEN mission_jobs.status='running' THEN mission_jobs.locked_at ELSE NULL END,locked_by=CASE WHEN mission_jobs.status='running' THEN mission_jobs.locked_by ELSE NULL END,updated_at=now() RETURNING *",
+      "INSERT INTO mission_jobs(id,mission_id,status,max_attempts) VALUES($1,$2,'queued',$3) ON CONFLICT(mission_id) DO UPDATE SET status=CASE WHEN mission_jobs.status='running' THEN 'running' ELSE 'queued' END,attempts=CASE WHEN mission_jobs.status='running' THEN mission_jobs.attempts ELSE 0 END,last_error=CASE WHEN mission_jobs.status='running' THEN mission_jobs.last_error ELSE NULL END,available_at=CASE WHEN mission_jobs.status='running' THEN mission_jobs.available_at ELSE now() END,locked_at=CASE WHEN mission_jobs.status='running' THEN mission_jobs.locked_at ELSE NULL END,locked_by=CASE WHEN mission_jobs.status='running' THEN mission_jobs.locked_by ELSE NULL END,updated_at=now() RETURNING *",
       [randomUUID(),missionId,maxAttempts]
     );
     return this.mapJob(rows[0]);
@@ -72,7 +72,7 @@ class PostgresStore {
     try{
       await client.query("BEGIN");
       const {rows}=await client.query(
-        "SELECT * FROM mission_jobs WHERE (status='queued' AND available_at<=now()) OR (status='running' AND locked_at < now() - ($2::bigint * interval '1 millisecond')) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",
+        "SELECT * FROM mission_jobs WHERE (status='queued' AND available_at<=now()) OR (status='running' AND locked_at < now() - ($2::bigint * interval '1 millisecond')) ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED",
         [leaseMs]
       );
       if(!rows[0]){await client.query("COMMIT");return undefined;}
