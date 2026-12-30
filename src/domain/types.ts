@@ -177,3 +177,8 @@ export interface StrategyExperimentRun { id:string; experimentId:string; mission
 export type StrategyEvolutionPolicy = "recommend_only"|"guarded_auto";
 export interface StrategyEvolutionEvidence { winnerArm:"control"|"treatment"; controlSamples:number; treatmentSamples:number; controlSuccessRate:number|null; treatmentSuccessRate:number|null; controlAverageQuality:number|null; treatmentAverageQuality:number|null; controlAverageDurationMs:number|null; treatmentAverageDurationMs:number|null; decision:string; }
 export interface StrategyEvolutionProposal { id:string; experimentId:string; strategyVersionId:string; recommendedKey:StrategyKey; previousStrategyVersionId?:string; status:"recommended"|"auto_activated"|"activated"|"rejected"; reason:string; evidence:StrategyEvolutionEvidence; createdAt:string; resolvedAt?:string; }
+
+
+export type SkillPromotionStatus = "proposed"|"active"|"rejected"|"rolled_back"|"superseded";
+export interface SkillPromotionEvidence { reviewCount:number; missionCount:number; averageQuality:number; passRate:number; scoreDeviation:number; confidence:string; }
+export interface SkillPromotion { id:string; agentId:string; skillId:string; skillName:string; status:SkillPromotionStatus; reason:string; evidence:SkillPromotionEvidence; previousPromotionId?:string; createdAt:string; resolvedAt?:string; }

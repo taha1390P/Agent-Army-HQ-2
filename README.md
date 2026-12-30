@@ -274,3 +274,13 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - Validation requires at least five reviewed task samples across three distinct missions, average QA of at least 80, pass rate of at least 80%, and sample score deviation no greater than 18.
 - The assessment reports evidence counts, mission diversity, quality, pass rate, consistency, confidence, and a reason for each status.
 - Assessment is read-only and never promotes skills automatically. It uses structural QA evidence and does not normalize task difficulty or independently verify factual correctness.
+
+
+## Stage 36 — Verified Skill Promotion
+
+- `POST /api/skill-promotions` creates a pending promotion proposal only when current skill assessment is validated.
+- `GET /api/skill-promotions` lists auditable promotion history; optional `agentId` filters one specialist.
+- `PATCH /api/skill-promotions/:id` with `{ "decision": "approve" | "reject" }` records an explicit decision. Approval rechecks current evidence before activation.
+- `POST /api/skill-promotions/:id/rollback` rolls back an active promotion and restores the previous active promotion when one exists.
+- Promotion records preserve evidence snapshots, reason, status, timestamps and lineage. No automatic promotion occurs.
+- PostgreSQL requires migration `018_verified_skill_promotions` before using these endpoints.

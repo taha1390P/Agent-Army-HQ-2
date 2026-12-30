@@ -159,6 +159,34 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
     return reply.code(201).send({mission,practice:{agentId:agent.id,skillId:skill.skillId,skillName:skill.skillName,priority:skill.priority,proficiency:skill.proficiency,evidenceCount:skill.evidenceCount,validationCriteria:skill.validationCriteria},canRun:Boolean(provider),message:provider?"Practice mission created. Start it explicitly with POST /api/missions/:id/run.":"Practice mission saved. Configure an LLM provider before you explicitly run it; no training was executed automatically."});
   });
 
+  app.get("/api/skill-promotions",async(request,reply)=>{
+    const query=request.query as {agentId?:string};
+    if(query.agentId&&!AGENTS.some(agent=>agent.id===query.agentId&&agent.id!=="commander"))return reply.code(400).send({error:"Invalid specialist agentId."});
+    return{promotions:await store.listSkillPromotions(query.agentId)};
+  });
+  app.post("/api/skill-promotions",async(request,reply)=>{
+    const parsed=z.object({agentId:z.string().min(2).max(40),skillId:z.string().min(2).max(80),reason:z.string().trim().min(8).max(500)}).safeParse(request.body);
+    if(!parsed.success)return reply.code(400).send({error:"Provide a valid agentId, skillId and promotion reason.",details:parsed.error.flatten()});
+    const {agentId,skillId,reason}=parsed.data;if(!AGENTS.some(agent=>agent.id===agentId&&agent.id!=="commander"))return reply.code(404).send({error:"Specialist agent not found."});
+    const [missions,reviews]=await Promise.all([store.listMissions(),store.listQualityReviews()]);
+    const skill=buildAgentSkillAssessments(missions,reviews,agentId).agents[0]?.skills.find(item=>item.skillId===skillId);
+    if(!skill)return reply.code(404).send({error:"Skill not found for this specialist."});
+    if(skill.status!=="validated"||skill.averageQuality===null||skill.passRate===null||skill.scoreDeviation===null)return reply.code(409).send({error:"Skill is not currently validated. Promotion proposal blocked.",assessment:skill});
+    const promotion=await store.createSkillPromotion({agentId,skillId,skillName:skill.skillName,reason,evidence:{reviewCount:skill.reviewCount,missionCount:skill.missionCount,averageQuality:skill.averageQuality,passRate:skill.passRate,scoreDeviation:skill.scoreDeviation,confidence:skill.confidence}});
+    return reply.code(201).send({promotion,message:"Promotion proposal recorded. It remains pending until explicitly approved."});
+  });
+  app.patch<{Params:{id:string}}>("/api/skill-promotions/:id",async(request,reply)=>{
+    const parsed=z.object({decision:z.enum(["approve","reject"])}).safeParse(request.body);if(!parsed.success)return reply.code(400).send({error:"Decision must be approve or reject."});
+    const existing=await store.getSkillPromotion(request.params.id);if(!existing)return reply.code(404).send({error:"Promotion proposal not found."});if(existing.status!=="proposed")return reply.code(409).send({error:"Only pending promotion proposals can be decided."});
+    if(parsed.data.decision==="approve"){const [missions,reviews]=await Promise.all([store.listMissions(),store.listQualityReviews()]);const current=buildAgentSkillAssessments(missions,reviews,existing.agentId).agents[0]?.skills.find(item=>item.skillId===existing.skillId);if(current?.status!=="validated")return reply.code(409).send({error:"The skill no longer meets validation thresholds. Approval blocked.",assessment:current??null});}
+    const promotion=await store.decideSkillPromotion(existing.id,parsed.data.decision);if(!promotion)return reply.code(409).send({error:"Promotion proposal was already resolved."});
+    return{promotion,message:parsed.data.decision==="approve"?"Skill promotion approved and activated.":"Skill promotion rejected and retained in history."};
+  });
+  app.post<{Params:{id:string}}>("/api/skill-promotions/:id/rollback",async(request,reply)=>{
+    const promotion=await store.rollbackSkillPromotion(request.params.id);if(!promotion)return reply.code(409).send({error:"Only an active promotion can be rolled back."});
+    return{promotion,message:"Promotion rolled back. The previous active promotion, if any, has been restored."};
+  });
+
   app.get("/api/agent-skill-assessments",async(request,reply)=>{
     const query=request.query as {agentId?:string};
     if(query.agentId&&!/^[a-z][a-z0-9-]{1,39}$/.test(query.agentId))return reply.code(400).send({error:"Invalid agentId."});

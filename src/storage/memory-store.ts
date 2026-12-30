@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey, StrategyExperiment, StrategyExperimentRun, StrategyEvolutionPolicy, StrategyEvolutionProposal } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey, StrategyExperiment, StrategyExperimentRun, StrategyEvolutionPolicy, StrategyEvolutionProposal, SkillPromotion, SkillPromotionEvidence } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 import { attachTaskDependencies } from "../orchestration/dependency-graph.js";
 import type { MissionTaskPlan } from "../domain/types.js";
@@ -21,6 +21,7 @@ class MemoryStore {
   private readonly strategyExperimentRuns = new Map<string,StrategyExperimentRun>();
   private strategyEvolutionPolicy:StrategyEvolutionPolicy="recommend_only";
   private readonly strategyEvolutionProposals=new Map<string,StrategyEvolutionProposal>();
+  private readonly skillPromotions=new Map<string,SkillPromotion>();
 
   async initialize(): Promise<void> { if(![...this.strategyVersions.values()].some(x=>x.status==="active")){const now=new Date().toISOString();const item:StrategyVersion={id:randomUUID(),key:"balanced",name:"Default balanced",version:1,status:"active",createdAt:now,activatedAt:now};this.strategyVersions.set(item.id,item);} }
   async listAgents(): Promise<AgentRecord[]> { return [...this.agents.values()]; }
@@ -183,6 +184,23 @@ class MemoryStore {
   async listStrategyEvolutionProposals():Promise<StrategyEvolutionProposal[]>{return [...this.strategyEvolutionProposals.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}
   async getStrategyEvolutionProposal(id:string):Promise<StrategyEvolutionProposal|undefined>{return this.strategyEvolutionProposals.get(id);}
   async updateStrategyEvolutionProposal(id:string,patch:Partial<Pick<StrategyEvolutionProposal,"status"|"resolvedAt"|"previousStrategyVersionId">>):Promise<StrategyEvolutionProposal|undefined>{const old=this.strategyEvolutionProposals.get(id);if(!old)return undefined;const next={...old,...patch};this.strategyEvolutionProposals.set(id,next);return next;}
+
+  async createSkillPromotion(input:{agentId:string;skillId:string;skillName:string;reason:string;evidence:SkillPromotionEvidence}):Promise<SkillPromotion>{
+    const existing=[...this.skillPromotions.values()].find(x=>x.agentId===input.agentId&&x.skillId===input.skillId&&x.status==="proposed");if(existing)return existing;
+    const item:SkillPromotion={id:randomUUID(),...input,status:"proposed",createdAt:new Date().toISOString()};this.skillPromotions.set(item.id,item);return item;
+  }
+  async listSkillPromotions(agentId?:string):Promise<SkillPromotion[]>{return [...this.skillPromotions.values()].filter(x=>!agentId||x.agentId===agentId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}
+  async getSkillPromotion(id:string):Promise<SkillPromotion|undefined>{return this.skillPromotions.get(id);}
+  async decideSkillPromotion(id:string,decision:"approve"|"reject"):Promise<SkillPromotion|undefined>{
+    const item=this.skillPromotions.get(id);if(!item||item.status!=="proposed")return undefined;const now=new Date().toISOString();
+    if(decision==="reject"){const next={...item,status:"rejected" as const,resolvedAt:now};this.skillPromotions.set(id,next);return next;}
+    const previous=[...this.skillPromotions.values()].find(x=>x.agentId===item.agentId&&x.skillId===item.skillId&&x.status==="active");if(previous)this.skillPromotions.set(previous.id,{...previous,status:"superseded"});
+    const next={...item,status:"active" as const,...(previous?{previousPromotionId:previous.id}:{}),resolvedAt:now};this.skillPromotions.set(id,next);return next;
+  }
+  async rollbackSkillPromotion(id:string):Promise<SkillPromotion|undefined>{
+    const item=this.skillPromotions.get(id);if(!item||item.status!=="active")return undefined;const next={...item,status:"rolled_back" as const,resolvedAt:new Date().toISOString()};this.skillPromotions.set(id,next);
+    if(item.previousPromotionId){const previous=this.skillPromotions.get(item.previousPromotionId);if(previous?.status==="superseded")this.skillPromotions.set(previous.id,{...previous,status:"active"});}return next;
+  }
 
   async createAgentLesson(input:CreateAgentLessonInput):Promise<AgentLesson>{const old=[...this.agentLessons.values()].find(x=>x.missionId===input.missionId&&x.taskId===input.taskId&&x.lessonKey===input.lessonKey);if(old)return old;const item:AgentLesson={id:randomUUID(),...input,status:"pending",createdAt:new Date().toISOString()};this.agentLessons.set(item.id,item);return item;}
   async listAgentLessons(agentId?:string,status?:AgentLesson["status"],limit=100):Promise<AgentLesson[]>{return [...this.agentLessons.values()].filter(x=>(!agentId||x.agentId===agentId)&&(!status||x.status===status)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,Math.min(200,Math.max(1,limit)));}

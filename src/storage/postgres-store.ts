@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey, StrategyExperiment, StrategyExperimentRun, StrategyEvolutionPolicy, StrategyEvolutionProposal } from "../domain/types.js";
+import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment, StrategyVersion, StrategyRun, StrategyKey, StrategyExperiment, StrategyExperimentRun, StrategyEvolutionPolicy, StrategyEvolutionProposal, SkillPromotion, SkillPromotionEvidence } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 import { attachTaskDependencies } from "../orchestration/dependency-graph.js";
 import type { MissionTaskPlan } from "../domain/types.js";
@@ -159,6 +159,24 @@ class PostgresStore {
   async listQualityReviews(missionId?: string): Promise<QualityReview[]> {
     const { rows } = await this.pool.query("SELECT * FROM quality_reviews WHERE ($1::uuid IS NULL OR mission_id=$1) ORDER BY created_at DESC LIMIT 500", [missionId ?? null]);
     return rows.map(row=>this.mapQualityReview(row));
+  }
+
+  private mapSkillPromotion(r:any):SkillPromotion{return{id:r.id,agentId:r.agent_id,skillId:r.skill_id,skillName:r.skill_name,status:r.status,reason:r.reason,evidence:r.evidence,...(r.previous_promotion_id?{previousPromotionId:r.previous_promotion_id}:{}),createdAt:iso(r.created_at)!,...(r.resolved_at?{resolvedAt:iso(r.resolved_at)!}:{})};}
+  async createSkillPromotion(input:{agentId:string;skillId:string;skillName:string;reason:string;evidence:SkillPromotionEvidence}):Promise<SkillPromotion>{
+    const existing=await this.pool.query("SELECT * FROM skill_promotions WHERE agent_id=$1 AND skill_id=$2 AND status='proposed' ORDER BY created_at DESC LIMIT 1",[input.agentId,input.skillId]);if(existing.rows[0])return this.mapSkillPromotion(existing.rows[0]);
+    const {rows}=await this.pool.query("INSERT INTO skill_promotions(id,agent_id,skill_id,skill_name,status,reason,evidence) VALUES($1,$2,$3,$4,'proposed',$5,$6::jsonb) RETURNING *",[randomUUID(),input.agentId,input.skillId,input.skillName,input.reason,JSON.stringify(input.evidence)]);return this.mapSkillPromotion(rows[0]);
+  }
+  async listSkillPromotions(agentId?:string):Promise<SkillPromotion[]>{const {rows}=await this.pool.query("SELECT * FROM skill_promotions WHERE ($1::text IS NULL OR agent_id=$1) ORDER BY created_at DESC",[agentId??null]);return rows.map(r=>this.mapSkillPromotion(r));}
+  async getSkillPromotion(id:string):Promise<SkillPromotion|undefined>{const {rows}=await this.pool.query("SELECT * FROM skill_promotions WHERE id=$1",[id]);return rows[0]?this.mapSkillPromotion(rows[0]):undefined;}
+  async decideSkillPromotion(id:string,decision:"approve"|"reject"):Promise<SkillPromotion|undefined>{
+    const client=await this.pool.connect();try{await client.query("BEGIN");const found=await client.query("SELECT * FROM skill_promotions WHERE id=$1 FOR UPDATE",[id]);if(!found.rows[0]||found.rows[0].status!=="proposed"){await client.query("ROLLBACK");return undefined;}if(decision==="reject"){const result=await client.query("UPDATE skill_promotions SET status='rejected',resolved_at=now() WHERE id=$1 RETURNING *",[id]);await client.query("COMMIT");return this.mapSkillPromotion(result.rows[0]);}
+    const item=found.rows[0];const previous=await client.query("SELECT id FROM skill_promotions WHERE agent_id=$1 AND skill_id=$2 AND status='active' FOR UPDATE",[item.agent_id,item.skill_id]);const previousId=previous.rows[0]?.id??null;if(previousId)await client.query("UPDATE skill_promotions SET status='superseded' WHERE id=$1",[previousId]);
+    const result=await client.query("UPDATE skill_promotions SET status='active',previous_promotion_id=$2,resolved_at=now() WHERE id=$1 RETURNING *",[id,previousId]);await client.query("COMMIT");return this.mapSkillPromotion(result.rows[0]);
+    }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+  }
+  async rollbackSkillPromotion(id:string):Promise<SkillPromotion|undefined>{
+    const client=await this.pool.connect();try{await client.query("BEGIN");const found=await client.query("SELECT * FROM skill_promotions WHERE id=$1 FOR UPDATE",[id]);if(!found.rows[0]||found.rows[0].status!=="active"){await client.query("ROLLBACK");return undefined;}const item=found.rows[0];const result=await client.query("UPDATE skill_promotions SET status='rolled_back',resolved_at=now() WHERE id=$1 RETURNING *",[id]);if(item.previous_promotion_id)await client.query("UPDATE skill_promotions SET status='active' WHERE id=$1 AND status='superseded'",[item.previous_promotion_id]);await client.query("COMMIT");return this.mapSkillPromotion(result.rows[0]);
+    }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
   }
 
   async createAgentLesson(input:CreateAgentLessonInput):Promise<AgentLesson>{const {rows}=await this.pool.query("INSERT INTO agent_lessons(id,agent_id,mission_id,task_id,lesson_key,category,lesson,evidence,tags,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,'pending') ON CONFLICT(mission_id,task_id,lesson_key) DO UPDATE SET lesson=agent_lessons.lesson RETURNING *",[randomUUID(),input.agentId,input.missionId,input.taskId,input.lessonKey,input.category,input.lesson,input.evidence,JSON.stringify(input.tags)]);return this.mapAgentLesson(rows[0]);}

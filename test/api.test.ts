@@ -743,6 +743,27 @@ test("skill assessment endpoint exposes 14 specialists and validates filters", a
   const one=await app.inject({method:"GET",url:"/api/agent-skill-assessments?agentId=developer"});assert.equal(one.statusCode,200);assert.equal(one.json().agents.length,1);
   const invalid=await app.inject({method:"GET",url:"/api/agent-skill-assessments?agentId=unknown!"});assert.equal(invalid.statusCode,400);
 });
+test("skill promotion requires validated assessment evidence and human decision", async () => {
+  const blocked=await app.inject({method:"POST",url:"/api/skill-promotions",payload:{agentId:"developer",skillId:"debugging",reason:"Attempt without enough evidence."}});
+  assert.equal(blocked.statusCode,409);
+  const created=await store.createSkillPromotion({agentId:"developer",skillId:"debugging",skillName:"Debugging",reason:"Repeated successful work with verified evidence.",evidence:{reviewCount:5,missionCount:3,averageQuality:90,passRate:100,scoreDeviation:4,confidence:"medium"}});
+  assert.equal(created.status,"proposed");
+  const approved=await store.decideSkillPromotion(created.id,"approve");
+  assert.equal(approved?.status,"active");
+  const rollback=await store.rollbackSkillPromotion(created.id);
+  assert.equal(rollback?.status,"rolled_back");
+  assert.equal(await store.rollbackSkillPromotion(created.id),undefined);
+});
+test("skill promotion routes validate decisions and expose history", async () => {
+  const invalid=await app.inject({method:"PATCH",url:"/api/skill-promotions/not-real",payload:{decision:"maybe"}});
+  assert.equal(invalid.statusCode,400);
+  const missing=await app.inject({method:"POST",url:"/api/skill-promotions/not-real/rollback"});
+  assert.equal(missing.statusCode,409);
+  const list=await app.inject({method:"GET",url:"/api/skill-promotions?agentId=developer"});
+  assert.equal(list.statusCode,200);
+  assert.ok(Array.isArray(list.json().promotions));
+});
+
 test("agent practice endpoint creates a bounded mission only for a recommended skill", async () => {
   const response=await app.inject({method:"POST",url:"/api/agent-development/developer/practice",payload:{skillId:"debugging"}});
   assert.equal(response.statusCode,201);
