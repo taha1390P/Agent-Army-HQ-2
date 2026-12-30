@@ -155,7 +155,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
       [agent.id]:{score:100,reason:"Explicitly selected for targeted practice in "+skill.skillName+"."}
     },taskPlans);
     await store.addEvent(mission.id,{type:"mission.created",message:"Targeted skill-practice mission created for "+agent.id+" / "+skill.skillId+". Execution requires an explicitly configured provider and a separate run request."});
-    return reply.code(201).send({mission,practice:{agentId:agent.id,skillId:skill.skillId,skillName:skill.skillName,priority:skill.priority,proficiency:skill.proficiency,evidenceCount:skill.evidenceCount,validationCriteria:skill.validationCriteria},canRun:Boolean(provider),message:provider?"Practice mission created. Start it explicitly with POST /api/missions/:id/run.":"Practice mission saved. Configure an LLM provider before running it; no training was executed automatically."});
+    return reply.code(201).send({mission,practice:{agentId:agent.id,skillId:skill.skillId,skillName:skill.skillName,priority:skill.priority,proficiency:skill.proficiency,evidenceCount:skill.evidenceCount,validationCriteria:skill.validationCriteria},canRun:Boolean(provider),message:provider?"Practice mission created. Start it explicitly with POST /api/missions/:id/run.":"Practice mission saved. Configure an LLM provider before you explicitly run it; no training was executed automatically."});
   });
 
   app.get("/api/agent-intelligence",async(request)=>{
