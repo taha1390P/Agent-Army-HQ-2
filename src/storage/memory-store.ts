@@ -40,6 +40,7 @@ class MemoryStore {
     this.jobs.set(job.id, job);
     return job;
   }
+  async getMissionJob(missionId: string): Promise<MissionJob | undefined> { return [...this.jobs.values()].find((job) => job.missionId === missionId); }
   async claimNextMissionJob(workerId: string, leaseMs = 60_000): Promise<MissionJob | undefined> {
     const now = Date.now();
     const candidate = [...this.jobs.values()]
