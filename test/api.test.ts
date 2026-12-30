@@ -2,7 +2,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { buildApp } from "../src/app.js";
 
-const app = buildApp();
+const app = await buildApp();
 after(async () => { await app.close(); });
 
 test("health endpoint responds", async () => {
