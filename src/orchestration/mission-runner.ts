@@ -74,8 +74,9 @@ export async function runMission(missionId: string): Promise<void> {
   await store.updateMission(missionId, { status: "running" });
   await store.addEvent(missionId, { type: "mission.started", message: "Mission execution started." });
   const commanderTask = mission.tasks.find((task) => task.agentId === "commander");
+  const unfinishedSpecialists = mission.tasks.some((task) => task.agentId !== "commander" && task.status !== "completed");
   await runPool(mission, mission.tasks.filter((task) => task.agentId !== "commander" && task.status !== "completed"));
-  if (commanderTask && commanderTask.status !== "completed") await runCommander(missionId, mission.objective, commanderTask);
+  if (commanderTask && (commanderTask.status !== "completed" || unfinishedSpecialists)) await runCommander(missionId, mission.objective, commanderTask);
   const finished = await store.getMission(missionId);
   if (!finished) return;
   const completed = finished.tasks.filter((task) => task.status === "completed");
@@ -87,7 +88,7 @@ export async function runMission(missionId: string): Promise<void> {
     ...completed.map((task) => `\n## ${task.title}\n${task.output ?? ""}`),
     ...failed.map((task) => `\n## ${task.title} (FAILED)\n${task.error ?? "Unknown error"}`)
   ].join("\n");
-  const finalStatus = failed.length === finished.tasks.length ? "failed" : "completed";
+  const finalStatus = failed.length > 0 ? "failed" : "completed";
   await store.updateMission(missionId, { status: finalStatus, summary });
   await store.addEvent(missionId, { type: finalStatus === "failed" ? "mission.failed" : "mission.completed", message: finalStatus === "failed" ? "Mission failed: all tasks failed." : `Mission finished. ${completed.length} tasks completed and ${failed.length} failed.` });
 }
