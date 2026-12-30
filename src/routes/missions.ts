@@ -29,7 +29,7 @@ export async function registerMissionRoutes(app: FastifyInstance): Promise<void>
   app.get<{ Params: { id: string } }>("/api/missions/:id", async (request, reply) => {
     const mission = await store.getMission(request.params.id);
     if (!mission) return reply.code(404).send({ error: "Mission not found" });
-    return { mission };
+    return { mission, job: await store.getMissionJob(mission.id) };
   });
 
   app.get<{ Params: { id: string } }>("/api/missions/:id/events", async (request, reply) => {
