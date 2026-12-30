@@ -30,9 +30,13 @@ class MemoryStore {
     const existing = [...this.jobs.values()].find((job) => job.missionId === missionId);
     if (existing && existing.status === "running") return existing;
     const now = new Date().toISOString();
-    const job: MissionJob = existing
-      ? { ...existing, status: "queued", availableAt: now, lockedAt: undefined, lockedBy: undefined, lastError: undefined, updatedAt: now }
-      : { id: randomUUID(), missionId, status: "queued", attempts: 0, maxAttempts, availableAt: now, createdAt: now, updatedAt: now };
+    let job: MissionJob;
+    if (existing) {
+      const { lockedAt: _lockedAt, lockedBy: _lockedBy, lastError: _lastError, ...rest } = existing;
+      job = { ...rest, status: "queued", availableAt: now, updatedAt: now };
+    } else {
+      job = { id: randomUUID(), missionId, status: "queued", attempts: 0, maxAttempts, availableAt: now, createdAt: now, updatedAt: now };
+    }
     this.jobs.set(job.id, job);
     return job;
   }
@@ -48,13 +52,17 @@ class MemoryStore {
   }
   async completeMissionJob(jobId: string, workerId: string): Promise<void> {
     const job = this.jobs.get(jobId);
-    if (job?.status === "running" && job.lockedBy === workerId) this.jobs.set(jobId, { ...job, status: "completed", lockedAt: undefined, lockedBy: undefined, updatedAt: new Date().toISOString() });
+    if (job?.status === "running" && job.lockedBy === workerId) {
+      const { lockedAt: _lockedAt, lockedBy: _lockedBy, ...rest } = job;
+      this.jobs.set(jobId, { ...rest, status: "completed", updatedAt: new Date().toISOString() });
+    }
   }
   async failMissionJob(jobId: string, workerId: string, error: string): Promise<void> {
     const job = this.jobs.get(jobId);
     if (!job || job.status !== "running" || job.lockedBy !== workerId) return;
     const terminal = job.attempts >= job.maxAttempts;
-    this.jobs.set(jobId, { ...job, status: terminal ? "failed" : "queued", availableAt: new Date(Date.now() + Math.min(60_000, job.attempts * 5_000)).toISOString(), lockedAt: undefined, lockedBy: undefined, lastError: error, updatedAt: new Date().toISOString() });
+    const { lockedAt: _lockedAt, lockedBy: _lockedBy, ...rest } = job;
+    this.jobs.set(jobId, { ...rest, status: terminal ? "failed" : "queued", availableAt: new Date(Date.now() + Math.min(60_000, job.attempts * 5_000)).toISOString(), lastError: error, updatedAt: new Date().toISOString() });
   }
 
   async addEvent(missionId: string, event: Omit<MissionEvent, "id" | "missionId" | "createdAt">): Promise<void> {
