@@ -60,8 +60,9 @@ test("mission event history records creation", async () => {
   const missionId = created.json().mission.id;
   const response = await app.inject({ method: "GET", url: `/api/missions/${missionId}/events` });
   assert.equal(response.statusCode, 200);
-  assert.equal(response.json().events.length, 1);
+  assert.equal(response.json().events.length, 2);
   assert.equal(response.json().events[0].type, "mission.created");
+  assert.match(response.json().events[1].message, /Smart allocation/);
 });
 
 test("mission queue claims jobs once and completes them", async () => {
