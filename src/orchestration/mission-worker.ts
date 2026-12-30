@@ -22,10 +22,10 @@ export function startMissionWorker() {
         try {
           await runMission(job.missionId);
           const mission = await store.getMission(job.missionId);
-          if (!mission || mission.status === "completed" || mission.status === "failed") {
+          if (!mission || mission.status === "completed") {
             await store.completeMissionJob(job.id, workerId);
           } else {
-            await store.failMissionJob(job.id, workerId, "Mission returned without a terminal status.");
+            await store.failMissionJob(job.id, workerId, mission.error ?? "Mission contains failed tasks and will be retried.");
           }
         } catch (error) {
           await store.failMissionJob(job.id, workerId, error instanceof Error ? error.message : "Unknown worker failure");
