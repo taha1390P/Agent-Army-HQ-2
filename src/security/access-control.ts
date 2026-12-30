@@ -15,7 +15,7 @@ export function authenticateApiToken(token:string):SecurityActor|null{
 export function canAccessPath(actor:SecurityActor,method:string,url:string):boolean{
  const path=url.split("?")[0]??url;if(actor.role==="admin")return true;if(actor.role==="anonymous")return false;if(path==="/api/security/audit")return false;
  if(actor.role==="read_only")return method==="GET"||method==="HEAD";
- if(actor.role==="agent"&&path==="/api/approvals")return false;
+ if(actor.role==="agent"&&(method==="GET"||method==="HEAD")&&path==="/api/approvals")return false;
  if(method==="GET"||method==="HEAD"){
   if(actor.role==="agent"&&!["/api/agents","/api/system/status","/api/security/status","/api/memory"].includes(path))return false;
   if(path==="/api/memory"){const params=new URLSearchParams(url.split("?")[1]??"");const scope=params.get("scope"),scopeId=params.get("scopeId");return(scope==="shared"&&(!scopeId||scopeId==="shared"))||(scope==="agent"&&scopeId===actor.id);}

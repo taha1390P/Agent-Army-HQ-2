@@ -19,7 +19,8 @@ export async function registerMemoryRoutes(app: FastifyInstance): Promise<void> 
     if(request.securityActor?.role==="agent"&&parsed.data.agentId&&parsed.data.agentId!==request.securityActor.id)return reply.code(403).send({error:"Agent credentials may search only their own private memory and shared knowledge."});
     if (parsed.data.agentId && !AGENTS.some(agent => agent.id === parsed.data.agentId)) return reply.code(400).send({ error: "Unknown agentId." });
     const [shared, personal, missions] = await Promise.all([store.listMemories("shared", "shared", 100), parsed.data.agentId ? store.listMemories("agent", parsed.data.agentId, 100) : Promise.resolve([]), store.listMissions()]);
-    return retrieveKnowledge(parsed.data.query, [...shared, ...personal], missions, parsed.data.limit);
+    const visibleMissions=request.securityActor?.role==="agent"?[]:missions;
+    return retrieveKnowledge(parsed.data.query, [...shared, ...personal], visibleMissions, parsed.data.limit);
   });
   app.get<{ Querystring: { scope?: "agent" | "shared"; scopeId?: string; limit?: string } }>("/api/memory", async (request, reply) => {
     const { scope, scopeId } = request.query;
