@@ -115,7 +115,8 @@ async function runCommander(missionId: string, objective: string, task: MissionT
   try {
     const [commanderMemories, sharedMemories, handoffs] = await Promise.all([
       store.listMemories("agent", commander.id, 8),
-      store.listMemories("shared", "shared", 5)
+      store.listMemories("shared", "shared", 5),
+      store.listAgentMessages(commander.id, "inbox", missionId, 100)
     ]);
     const memoryContext = [...sharedMemories, ...commanderMemories].map((memory) => ({
       scope: memory.scope, key: memory.key, importance: memory.importance, content: memory.content.slice(0, 1800)
