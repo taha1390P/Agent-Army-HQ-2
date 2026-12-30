@@ -30,7 +30,7 @@ npm run db:migrate
 npm run dev
 ```
 
-When `DATABASE_URL` is absent, the service uses an in-memory store and all mission history is lost on restart. When configured, mission records, task reports, and agent runtime statuses are stored in PostgreSQL.
+When `DATABASE_URL` is absent, the service uses an in-memory store and all mission history is lost on restart. When configured, mission records, task reports, agent runtime statuses, and mission activity events are stored in PostgreSQL. The migration runner applies numbered migrations in order.
 
 ## API
 
@@ -40,6 +40,7 @@ When `DATABASE_URL` is absent, the service uses an in-memory store and all missi
 - `POST /api/missions` — create a mission
 - `GET /api/missions` — list recent missions
 - `GET /api/missions/:id` — inspect a mission
+- `GET /api/missions/:id/events` — read the mission activity timeline (creation, agent task lifecycle, and final status)
 - `POST /api/missions/:id/run` — start mission execution
 
 If `API_AUTH_TOKEN` is set, all `/api/*` routes require `Authorization: Bearer <token>`. Production mode refuses to start without an API token.
