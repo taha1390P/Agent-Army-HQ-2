@@ -714,7 +714,7 @@ test("agent development recommends targeted practice when task and QA evidence s
   const reviews:any[]=[];
   for(let i=0;i<3;i++){
     tasks.push({id:"debug-"+i,agentId:"developer",title:"Debug bug and fix error",status:i===2?"failed":"completed",taskBrief:"Debug bug in TypeScript backend and fix error"});
-    reviews.push({id:"qa-debug-"+i,missionId:"dev-mission",taskId:"debug-"+i,agentId:"developer",score:25+i*5,verdict:"fail",flags:["low_quality"],summary:"Needs improvement",createdAt:new Date(Date.UTC(2026,1,3-i)).toISOString()});
+    reviews.push({id:"qa-debug-"+i,missionId:"dev-mission",taskId:"debug-"+i,agentId:"developer",score:5+i*5,verdict:"fail",flags:["low_quality"],summary:"Needs improvement",createdAt:new Date(Date.UTC(2026,1,3-i)).toISOString()});
   }
   const mission:any={id:"dev-mission",objective:"Fix backend bug",status:"completed",createdAt:"2026-02-01T00:00:00.000Z",updatedAt:"2026-02-01T00:00:00.000Z",tasks,executionMode:"mock"};
   const result=buildAgentDevelopment([mission],reviews);
