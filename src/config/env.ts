@@ -14,6 +14,8 @@ const schema = z.object({
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(250).max(30_000).default(1000),
   WORKER_LEASE_MS: z.coerce.number().int().min(10_000).max(900_000).default(120_000),
   WEB_RESEARCH_API_KEY: z.string().optional(),
+  REPLICATE_API_TOKEN: z.string().optional(),
+  REPLICATE_IMAGE_MODEL: z.string().regex(/^[a-z0-9-]+\/[a-z0-9-]+$/i).default("black-forest-labs/flux-schnell"),
   WEB_RESEARCH_BASE_URL: z.string().url().refine((value) => new URL(value).protocol === "https:", "Research endpoint must use HTTPS").default("https://api.tavily.com/search"),
 });
 
