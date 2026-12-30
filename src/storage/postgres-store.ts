@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import type { AgentRecord, Mission, MissionEvent, MissionTask } from "../domain/types.js";
+import type { AgentRecord, Mission, MissionEvent, MissionJob, MissionTask } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 
 type MissionRow = { id:string; objective:string; status:Mission["status"]; created_at:Date|string; updated_at:Date|string; summary:string|null; error:string|null; execution_mode:Mission["executionMode"] };
@@ -55,6 +55,37 @@ class PostgresStore {
     const next={...task,...patch};
     await this.pool.query("UPDATE mission_tasks SET status=$3,output=$4,error=$5,started_at=$6,finished_at=$7 WHERE mission_id=$1 AND id=$2",[missionId,taskId,next.status,next.output??null,next.error??null,next.startedAt??null,next.finishedAt??null]);
     await this.pool.query("UPDATE missions SET updated_at=now() WHERE id=$1",[missionId]);return (await this.getMission(missionId))!;
+  }
+
+  async enqueueMissionJob(missionId:string,maxAttempts=3):Promise<MissionJob>{
+    const {rows}=await this.pool.query(
+      "INSERT INTO mission_jobs(id,mission_id,status,max_attempts) VALUES($1,$2,'queued',$3) ON CONFLICT(mission_id) DO UPDATE SET status=CASE WHEN mission_jobs.status='running' THEN 'running' ELSE 'queued' END,available_at=CASE WHEN mission_jobs.status='running' THEN mission_jobs.available_at ELSE now() END,locked_at=CASE WHEN mission_jobs.status='running' THEN mission_jobs.locked_at ELSE NULL END,locked_by=CASE WHEN mission_jobs.status='running' THEN mission_jobs.locked_by ELSE NULL END,updated_at=now() RETURNING *",
+      [randomUUID(),missionId,maxAttempts]
+    );
+    return this.mapJob(rows[0]);
+  }
+  private mapJob(row:any):MissionJob{
+    return {id:row.id,missionId:row.mission_id,status:row.status,attempts:row.attempts,maxAttempts:row.max_attempts,availableAt:iso(row.available_at)!,...(row.locked_at?{lockedAt:iso(row.locked_at)!}:{}),...(row.locked_by?{lockedBy:row.locked_by}:{}),...(row.last_error?{lastError:row.last_error}:{}),createdAt:iso(row.created_at)!,updatedAt:iso(row.updated_at)!};
+  }
+  async claimNextMissionJob(workerId:string,leaseMs=60_000):Promise<MissionJob|undefined>{
+    const client=await this.pool.connect();
+    try{
+      await client.query("BEGIN");
+      const {rows}=await client.query(
+        "SELECT * FROM mission_jobs WHERE (status='queued' AND available_at<=now()) OR (status='running' AND locked_at < now() - ($2::bigint * interval '1 millisecond')) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",
+        [workerId,leaseMs]
+      );
+      if(!rows[0]){await client.query("COMMIT");return undefined;}
+      const claimed=await client.query("UPDATE mission_jobs SET status='running',attempts=attempts+1,locked_at=now(),locked_by=$2,updated_at=now() WHERE id=$1 RETURNING *",[rows[0].id,workerId]);
+      await client.query("COMMIT");
+      return this.mapJob(claimed.rows[0]);
+    }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+  }
+  async completeMissionJob(jobId:string,workerId:string):Promise<void>{
+    await this.pool.query("UPDATE mission_jobs SET status='completed',locked_at=NULL,locked_by=NULL,updated_at=now() WHERE id=$1 AND status='running' AND locked_by=$2",[jobId,workerId]);
+  }
+  async failMissionJob(jobId:string,workerId:string,error:string):Promise<void>{
+    await this.pool.query("UPDATE mission_jobs SET status=CASE WHEN attempts>=max_attempts THEN 'failed' ELSE 'queued' END,available_at=now()+(LEAST(60,attempts*5)::text || ' seconds')::interval,locked_at=NULL,locked_by=NULL,last_error=$3,updated_at=now() WHERE id=$1 AND status='running' AND locked_by=$2",[jobId,workerId,error.slice(0,4000)]);
   }
   async close():Promise<void>{await this.pool.end();}
 }
