@@ -100,3 +100,12 @@ The tool registry declares web research, image generation, video generation, wor
 - PostgreSQL installations must run `npm run db:migrate` to apply `006_research_approval_execution.sql`. The migration adds the one-time `executed` approval state.
 - A configured API key is required for live research. Tests do not make paid external calls.
 - To let the researcher use live sources inside a mission, create an approval whose payload summary exactly matches the mission objective, approve it with the dashboard third button, and run a mission containing the researcher agent. The approval is consumed once by the researcher task.
+
+
+## Stage 10 — Approval-gated image generation
+
+- Image generation uses the Replicate Predictions API. Default model: `black-forest-labs/flux-schnell`; override with `REPLICATE_IMAGE_MODEL=owner/model`.
+- Configure `REPLICATE_API_TOKEN` only on the server. It is never returned by status endpoints or sent to the browser.
+- `GET /api/images/status` reports provider readiness. `POST /api/images/generate` requires an approved `image-generation` approval whose payload summary exactly matches the prompt. Approval is atomically consumed before generation.
+- Prompts are limited to 1,500 characters, generation has a 90-second timeout, and output URLs must use HTTPS Replicate delivery hosts.
+- For a mission, approve the exact objective for agent `image-creator`, then run a mission containing that agent. Tests do not make paid external calls.
