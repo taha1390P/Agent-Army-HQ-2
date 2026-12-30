@@ -67,6 +67,7 @@ class PostgresStore {
   private mapJob(row:any):MissionJob{
     return {id:row.id,missionId:row.mission_id,status:row.status,attempts:row.attempts,maxAttempts:row.max_attempts,availableAt:iso(row.available_at)!,...(row.locked_at?{lockedAt:iso(row.locked_at)!}:{}),...(row.locked_by?{lockedBy:row.locked_by}:{}),...(row.last_error?{lastError:row.last_error}:{}),createdAt:iso(row.created_at)!,updatedAt:iso(row.updated_at)!};
   }
+  async getMissionJob(missionId:string):Promise<MissionJob|undefined>{const {rows}=await this.pool.query("SELECT * FROM mission_jobs WHERE mission_id=$1",[missionId]);return rows[0]?this.mapJob(rows[0]):undefined;}
   async claimNextMissionJob(workerId:string,leaseMs=60_000):Promise<MissionJob|undefined>{
     const client=await this.pool.connect();
     try{
