@@ -8,6 +8,7 @@ import { buildAgentReputation } from "../src/analytics/reputation.js";
 import { buildAgentSpecialization } from "../src/analytics/specialization.js";
 import { buildKnowledgeGraph } from "../src/analytics/knowledge-graph.js";
 import { retrieveKnowledge } from "../src/analytics/semantic-retrieval.js";
+import { selectSharedLessons } from "../src/analytics/cross-agent-learning.js";
 import { allocateAgents } from "../src/orchestration/allocator.js";
 import { AGENTS } from "../src/agents/registry.js";
 import { attachTaskDependencies, getDependencyWaves } from "../src/orchestration/dependency-graph.js";
@@ -486,4 +487,25 @@ test("memory search API validates input and returns ranked results", async () =>
   const response = await app.inject({ method:"POST", url:"/api/memory/search", payload:{ query:"امنیت احراز هویت", limit:5 } });
   assert.equal(response.statusCode,200);
   assert.ok(response.json().results.some((item:{id:string})=>item.id===saved.json().memory.id));
+});
+
+test("cross-agent learning shares only approved relevant lessons from other agents", () => {
+  const agent = { id:"developer", name:"Dev", title:"Developer", description:"Builds software", capabilities:["typescript","api","debugging"], systemPrompt:"" };
+  const lessons = [
+    { id:"l1", agentId:"security", missionId:"m1", taskId:"t1", lessonKey:"api-auth", category:"quality" as const, lesson:"Validate API authorization before exposing sensitive endpoints.", evidence:"QA pass after adding authorization checks.", tags:["api","security","authorization"], status:"approved" as const, createdAt:"2026-01-02T00:00:00.000Z" },
+    { id:"l2", agentId:"researcher", missionId:"m2", taskId:"t2", lessonKey:"botany", category:"workflow" as const, lesson:"Classify plant species by leaf shape.", evidence:"Reviewed field notes.", tags:["botany"], status:"approved" as const, createdAt:"2026-01-03T00:00:00.000Z" },
+    { id:"l3", agentId:"tester", missionId:"m3", taskId:"t3", lessonKey:"unapproved", category:"quality" as const, lesson:"Never skip regression tests.", evidence:"Pending review.", tags:["api","testing"], status:"pending" as const, createdAt:"2026-01-04T00:00:00.000Z" }
+  ];
+  const result = selectSharedLessons(agent, [], lessons.filter(x=>x.status==="approved"), "API authorization endpoint", 5);
+  assert.equal(result.length,1);
+  assert.equal(result[0].id,"l1");
+  assert.equal(result[0].sourceAgentId,"security");
+  assert.ok(result[0].relevance>0);
+});
+
+test("shared learning API validates agent and query", async () => {
+  const bad = await app.inject({method:"GET",url:"/api/learning/shared?agentId=unknown&query=api"});
+  assert.equal(bad.statusCode,404);
+  const invalid = await app.inject({method:"GET",url:"/api/learning/shared?agentId=developer&query=x"});
+  assert.equal(invalid.statusCode,400);
 });

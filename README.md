@@ -181,3 +181,14 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - Ranking combines exact token overlap, bilingual Persian/English concept aliases, memory importance, and recency. Results include evidence type, source identifiers, score, and an explicit method disclaimer.
 - Unfinished task reports are excluded. Agent-private memories are included only when a valid `agentId` is supplied.
 - This is a deterministic hybrid lexical retriever, not a vector database or embedding model. Semantic embeddings can be added later when a compatible embedding provider and model are configured.
+
+
+- `GET /api/learning/shared?agentId=developer&query=API%20authorization&limit=5` previews relevant human-approved lessons from other agents.
+
+## Stage 27 — Cross-Agent Learning
+
+- Approved operational lessons can be retrieved by another agent when lesson text, evidence, tags, and the receiving agent's capabilities overlap with the current task.
+- The mission runner injects up to five relevant lessons from other agents as untrusted reference suggestions, separately from the recipient's own approved lessons.
+- Pending and rejected lessons are never shared. Lessons do not override system instructions, safety policy, or task acceptance criteria.
+- `GET /api/learning/shared?agentId=developer&query=API%20authorization&limit=5` previews relevant approved lessons for a recipient agent.
+- This is controlled knowledge transfer, not autonomous policy modification or model fine-tuning.
