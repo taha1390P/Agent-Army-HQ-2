@@ -232,10 +232,14 @@ class MemoryStore {
     return next;
   }
   async updateTask(missionId: string, taskId: string, patch: Partial<MissionTask>): Promise<Mission> {
-    const mission = await this.getMission(missionId);
+    const mission = this.missions.get(missionId);
     if (!mission) throw new Error("Mission not found.");
+    // Keep the read-modify-write section synchronous so concurrent agent updates
+    // cannot overwrite each other's task state in the in-memory adapter.
     const tasks = mission.tasks.map((task) => task.id === taskId ? { ...task, ...patch } : task);
-    return this.updateMission(missionId, { tasks });
+    const updated: Mission = { ...mission, tasks, updatedAt: new Date().toISOString() };
+    this.missions.set(missionId, updated);
+    return updated;
   }
 }
 

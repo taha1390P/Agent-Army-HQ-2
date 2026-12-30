@@ -82,6 +82,19 @@ test("operational readiness reports required and optional dependencies without e
  assert.equal(serialized.includes("LLM_API_KEY"),false);
  assert.equal(serialized.includes("REPLICATE_API_TOKEN"),false);
 });
+test("in-memory store preserves concurrent updates to separate mission tasks",async()=>{
+ const mission=await store.createMission("Verify concurrent task state updates are not lost.",["researcher","planner","commander"],"mock");
+ const researcher=mission.tasks.find(task=>task.agentId==="researcher")!;
+ const planner=mission.tasks.find(task=>task.agentId==="planner")!;
+ await Promise.all([
+  store.updateTask(mission.id,researcher.id,{status:"completed",output:"Research task completed."}),
+  store.updateTask(mission.id,planner.id,{status:"completed",output:"Planning task completed."})
+ ]);
+ const updated=await store.getMission(mission.id);
+ assert.equal(updated?.tasks.find(task=>task.id===researcher.id)?.status,"completed");
+ assert.equal(updated?.tasks.find(task=>task.id===planner.id)?.status,"completed");
+});
+
 test("health endpoint responds", async () => {
   const response = await app.inject({ method: "GET", url: "/health" });
   assert.equal(response.statusCode, 200);
