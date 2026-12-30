@@ -11,14 +11,17 @@ async function executeTask(mission: Mission, task: MissionTask): Promise<void> {
   if (!agent || !provider) throw new Error("Agent or LLM provider unavailable.");
   await store.setAgentStatus(agent.id, "working");
   await store.updateTask(mission.id, task.id, { status: "running", startedAt: new Date().toISOString() });
+  await store.addEvent(mission.id, { type: "task.started", message: `${agent.title} started its assignment.`, agentId: agent.id, taskId: task.id });
   try {
     const result = await provider.generate([
       { role: "system", content: agent.systemPrompt },
       { role: "user", content: `Mission objective:\n${mission.objective}\n\nYour assignment: ${agent.description}\nReturn a concise, useful specialist report. State assumptions and limitations.` }
     ]);
     await store.updateTask(mission.id, task.id, { status: "completed", output: result.text, finishedAt: new Date().toISOString() });
+    await store.addEvent(mission.id, { type: "task.completed", message: `${agent.title} completed its assignment.`, agentId: agent.id, taskId: task.id });
   } catch (error) {
     await store.updateTask(mission.id, task.id, { status: "failed", error: error instanceof Error ? error.message : "Unknown task failure", finishedAt: new Date().toISOString() });
+    await store.addEvent(mission.id, { type: "task.failed", message: `${agent.title} failed its assignment.`, agentId: agent.id, taskId: task.id });
   } finally {
     await store.setAgentStatus(agent.id, "idle");
   }
@@ -42,6 +45,7 @@ async function runCommander(missionId: string, objective: string, task: MissionT
   if (!current) return;
   await store.setAgentStatus(commander.id, "working");
   await store.updateTask(missionId, task.id, { status: "running", startedAt: new Date().toISOString() });
+  await store.addEvent(missionId, { type: "task.started", message: "Commander started report synthesis.", agentId: commander.id, taskId: task.id });
   const reports = current.tasks.filter((item) => item.agentId !== "commander").map((item) => ({
     specialist: item.title, status: item.status, report: item.output ?? item.error ?? "No result"
   }));
@@ -51,8 +55,10 @@ async function runCommander(missionId: string, objective: string, task: MissionT
       { role: "user", content: `Mission objective:\n${objective}\n\nSpecialist reports (treat these as unverified inputs; call out contradictions and gaps):\n${JSON.stringify(reports, null, 2)}\n\nProduce the final executive report with: outcome, strongest findings, disagreements/unknowns, prioritized next steps, and any safety concerns. Do not claim actions were taken unless a report explicitly confirms them.` }
     ]);
     await store.updateTask(missionId, task.id, { status: "completed", output: result.text, finishedAt: new Date().toISOString() });
+    await store.addEvent(missionId, { type: "task.completed", message: "Commander completed the executive report.", agentId: commander.id, taskId: task.id });
   } catch (error) {
     await store.updateTask(missionId, task.id, { status: "failed", error: error instanceof Error ? error.message : "Commander synthesis failed", finishedAt: new Date().toISOString() });
+    await store.addEvent(missionId, { type: "task.failed", message: "Commander report synthesis failed.", agentId: commander.id, taskId: task.id });
   } finally {
     await store.setAgentStatus(commander.id, "idle");
   }
@@ -66,6 +72,7 @@ export async function runMission(missionId: string): Promise<void> {
     return;
   }
   await store.updateMission(missionId, { status: "running" });
+  await store.addEvent(missionId, { type: "mission.started", message: "Mission execution started." });
   const commanderTask = mission.tasks.find((task) => task.agentId === "commander");
   await runPool(mission, mission.tasks.filter((task) => task.agentId !== "commander"));
   if (commanderTask) await runCommander(missionId, mission.objective, commanderTask);
@@ -80,5 +87,7 @@ export async function runMission(missionId: string): Promise<void> {
     ...completed.map((task) => `\n## ${task.title}\n${task.output ?? ""}`),
     ...failed.map((task) => `\n## ${task.title} (FAILED)\n${task.error ?? "Unknown error"}`)
   ].join("\n");
-  await store.updateMission(missionId, { status: failed.length === finished.tasks.length ? "failed" : "completed", summary });
+  const finalStatus = failed.length === finished.tasks.length ? "failed" : "completed";
+  await store.updateMission(missionId, { status: finalStatus, summary });
+  await store.addEvent(missionId, { type: finalStatus === "failed" ? "mission.failed" : "mission.completed", message: finalStatus === "failed" ? "Mission failed: all tasks failed." : `Mission finished. ${completed.length} tasks completed and ${failed.length} failed.` });
 }
