@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentRecord, Mission, MissionEvent, MissionJob, MissionTask } from "../domain/types.js";
+import type { AgentMemory, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, SaveMemoryInput } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 
 class MemoryStore {
@@ -7,6 +7,7 @@ class MemoryStore {
   private readonly missions = new Map<string, Mission>();
   private readonly events = new Map<string, MissionEvent[]>();
   private readonly jobs = new Map<string, MissionJob>();
+  private readonly memories = new Map<string, AgentMemory>();
 
   async initialize(): Promise<void> {}
   async listAgents(): Promise<AgentRecord[]> { return [...this.agents.values()]; }
@@ -75,6 +76,18 @@ class MemoryStore {
     this.events.set(missionId, [...(this.events.get(missionId) ?? []), entry]);
   }
   async listEvents(missionId: string): Promise<MissionEvent[]> { return this.events.get(missionId) ?? []; }
+
+  async saveMemory(input: SaveMemoryInput): Promise<AgentMemory> {
+    const mapKey = `${input.scope}:${input.scopeId}:${input.key}`;
+    const existing = this.memories.get(mapKey);
+    const now = new Date().toISOString();
+    const memory: AgentMemory = { id: existing?.id ?? randomUUID(), scope: input.scope, scopeId: input.scopeId, key: input.key, content: input.content, importance: input.importance ?? 3, createdAt: existing?.createdAt ?? now, updatedAt: now };
+    this.memories.set(mapKey, memory);
+    return memory;
+  }
+  async listMemories(scope?: AgentMemory["scope"], scopeId?: string, limit = 50): Promise<AgentMemory[]> {
+    return [...this.memories.values()].filter((memory) => (!scope || memory.scope === scope) && (!scopeId || memory.scopeId === scopeId)).sort((a, b) => b.importance - a.importance || b.updatedAt.localeCompare(a.updatedAt)).slice(0, Math.min(100, Math.max(1, limit)));
+  }
   async listMissions(): Promise<Mission[]> { return [...this.missions.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
   async updateMission(id: string, patch: Partial<Mission>): Promise<Mission> {
     const current = this.missions.get(id);
