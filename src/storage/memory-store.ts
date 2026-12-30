@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type { AgentRecord, Mission, MissionEvent, MissionTask } from "../domain/types.js";
+import type { AgentRecord, Mission, MissionEvent, MissionJob, MissionTask } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 
 class MemoryStore {
   private readonly agents = new Map<string, AgentRecord>(AGENTS.map((agent) => [agent.id, { ...agent, status: "idle" }]));
   private readonly missions = new Map<string, Mission>();
   private readonly events = new Map<string, MissionEvent[]>();
+  private readonly jobs = new Map<string, MissionJob>();
 
   async initialize(): Promise<void> {}
   async listAgents(): Promise<AgentRecord[]> { return [...this.agents.values()]; }
@@ -25,6 +26,37 @@ class MemoryStore {
     return mission;
   }
   async getMission(id: string): Promise<Mission | undefined> { return this.missions.get(id); }
+  async enqueueMissionJob(missionId: string, maxAttempts = 3): Promise<MissionJob> {
+    const existing = [...this.jobs.values()].find((job) => job.missionId === missionId);
+    if (existing && existing.status === "running") return existing;
+    const now = new Date().toISOString();
+    const job: MissionJob = existing
+      ? { ...existing, status: "queued", availableAt: now, lockedAt: undefined, lockedBy: undefined, lastError: undefined, updatedAt: now }
+      : { id: randomUUID(), missionId, status: "queued", attempts: 0, maxAttempts, availableAt: now, createdAt: now, updatedAt: now };
+    this.jobs.set(job.id, job);
+    return job;
+  }
+  async claimNextMissionJob(workerId: string, leaseMs = 60_000): Promise<MissionJob | undefined> {
+    const now = Date.now();
+    const candidate = [...this.jobs.values()]
+      .filter((job) => (job.status === "queued" && Date.parse(job.availableAt) <= now) || (job.status === "running" && job.lockedAt && Date.parse(job.lockedAt) + leaseMs <= now))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+    if (!candidate) return undefined;
+    const claimed: MissionJob = { ...candidate, status: "running", attempts: candidate.attempts + 1, lockedAt: new Date(now).toISOString(), lockedBy: workerId, updatedAt: new Date(now).toISOString() };
+    this.jobs.set(claimed.id, claimed);
+    return claimed;
+  }
+  async completeMissionJob(jobId: string, workerId: string): Promise<void> {
+    const job = this.jobs.get(jobId);
+    if (job?.status === "running" && job.lockedBy === workerId) this.jobs.set(jobId, { ...job, status: "completed", lockedAt: undefined, lockedBy: undefined, updatedAt: new Date().toISOString() });
+  }
+  async failMissionJob(jobId: string, workerId: string, error: string): Promise<void> {
+    const job = this.jobs.get(jobId);
+    if (!job || job.status !== "running" || job.lockedBy !== workerId) return;
+    const terminal = job.attempts >= job.maxAttempts;
+    this.jobs.set(jobId, { ...job, status: terminal ? "failed" : "queued", availableAt: new Date(Date.now() + Math.min(60_000, job.attempts * 5_000)).toISOString(), lockedAt: undefined, lockedBy: undefined, lastError: error, updatedAt: new Date().toISOString() });
+  }
+
   async addEvent(missionId: string, event: Omit<MissionEvent, "id" | "missionId" | "createdAt">): Promise<void> {
     const entry: MissionEvent = { ...event, id: randomUUID(), missionId, createdAt: new Date().toISOString() };
     this.events.set(missionId, [...(this.events.get(missionId) ?? []), entry]);
