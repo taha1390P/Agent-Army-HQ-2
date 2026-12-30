@@ -2,13 +2,13 @@ import { z } from "zod";
 import { env } from "../config/env.js";
 
 const responseSchema = z.object({
-  answer: z.string().optional(),
+  answer: z.string().nullable().optional(),
   results: z.array(z.object({
     title: z.string().optional(),
     url: z.string().url(),
     content: z.string().optional(),
     score: z.number().optional(),
-    published_date: z.string().optional()
+    published_date: z.string().nullable().optional()
   })).max(20)
 });
 
