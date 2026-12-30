@@ -65,3 +65,16 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+
+## Stage 7 — Tool integration and approval foundation
+
+The tool registry declares web research, image generation, video generation, workflow automation, and developer-tool connectors. All connectors are intentionally non-executable until a provider is configured and a scoped execution adapter is reviewed.
+
+- `GET /api/tools` lists registered connector capabilities and risk levels.
+- `POST /api/approvals` records a proposed tool action from a known agent.
+- `GET /api/approvals?status=pending` lists approval requests.
+- `PATCH /api/approvals/:id` records an explicit human approval or rejection.
+- Approval decisions are audit records only; they do not execute external actions.
+- PostgreSQL stores approvals in `tool_approvals`; the in-memory adapter supports local tests.
+- No shell, browser, account, billing, or external write action is enabled by this stage.
