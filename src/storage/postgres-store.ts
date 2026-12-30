@@ -33,7 +33,7 @@ class PostgresStore {
   }
   private async hydrate(row:MissionRow):Promise<Mission>{
     const {rows}=await this.pool.query<TaskRow>("SELECT id,agent_id,title,status,output,error,started_at,finished_at FROM mission_tasks WHERE mission_id=$1 ORDER BY title",[row.id]);
-    return {id:row.id,objective:row.objective,status:row.status,createdAt:iso(row.created_at)!,updatedAt:iso(row.updated_at)!,summary:row.summary??undefined,error:row.error??undefined,executionMode:row.execution_mode,tasks:rows.map(t=>({id:t.id,agentId:t.agent_id,title:t.title,status:t.status,output:t.output??undefined,error:t.error??undefined,startedAt:iso(t.started_at),finishedAt:iso(t.finished_at)}))};
+    return {id:row.id,objective:row.objective,status:row.status,createdAt:iso(row.created_at)!,updatedAt:iso(row.updated_at)!,...(row.summary!==null?{summary:row.summary}:{}),...(row.error!==null?{error:row.error}:{}),executionMode:row.execution_mode,tasks:rows.map(t=>({id:t.id,agentId:t.agent_id,title:t.title,status:t.status,...(t.output!==null?{output:t.output}:{}),...(t.error!==null?{error:t.error}:{}),...(iso(t.started_at)?{startedAt:iso(t.started_at)!}:{}),...(iso(t.finished_at)?{finishedAt:iso(t.finished_at)!}:{})}))};
   }
   async addEvent(missionId:string,event:Omit<MissionEvent,"id"|"missionId"|"createdAt">):Promise<void>{
     await this.pool.query("INSERT INTO mission_events(id,mission_id,type,message,agent_id,task_id) VALUES($1,$2,$3,$4,$5,$6)",[randomUUID(),missionId,event.type,event.message,event.agentId??null,event.taskId??null]);
