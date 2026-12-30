@@ -1,13 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { AGENTS } from "../agents/registry.js";
-import { TOOL_REGISTRY, getTool } from "../integrations/tool-registry.js";
+import { getToolRegistry, getTool } from "../integrations/tool-registry.js";
 import { store } from "../storage/memory-store.js";
 const createSchema=z.object({toolId:z.string().min(1).max(80),requestedByAgentId:z.string().min(1).max(80),title:z.string().trim().min(3).max(160),payloadSummary:z.string().trim().min(5).max(2000)});
 const decisionSchema=z.object({decision:z.enum(["approved","rejected"]),note:z.string().trim().max(1000).optional()});
 export async function registerToolRoutes(app:FastifyInstance):Promise<void>{
- app.get("/api/tools",async()=>({tools:TOOL_REGISTRY,executionEnabled:false}));
- app.get<{Querystring:{status?:"pending"|"approved"|"rejected"|"expired"}}>("/api/approvals",async request=>({approvals:await store.listToolApprovals(request.query.status)}));
+ app.get("/api/tools",async()=>({tools:getToolRegistry(),executionEnabled:false}));
+ app.get<{Querystring:{status?:"pending"|"approved"|"rejected"|"expired"|"executed"}}>("/api/approvals",async request=>({approvals:await store.listToolApprovals(request.query.status)}));
  app.post("/api/approvals",async(request,reply)=>{
   const parsed=createSchema.safeParse(request.body);
   if(!parsed.success)return reply.code(400).send({error:"Invalid approval request",details:parsed.error.flatten()});
