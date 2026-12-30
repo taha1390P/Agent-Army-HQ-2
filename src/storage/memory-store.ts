@@ -39,4 +39,7 @@ class MemoryStore {
   }
 }
 
-export const store = new MemoryStore();
+import { env } from "../config/env.js";
+import { PostgresStore } from "./postgres-store.js";
+
+export const store = env.DATABASE_URL ? new PostgresStore(env.DATABASE_URL) : new MemoryStore();
