@@ -48,10 +48,13 @@ export interface Mission {
   executionMode: "live" | "mock" | "not_configured";
 }
 
+export interface MissionDebateEntry { agentId:string; response:string; }
+export interface MissionDebate { id:string; missionId:string; topic:string; participants:string[]; proposals:MissionDebateEntry[]; critiques:MissionDebateEntry[]; decision:string; confidence:number; dissent:string[]; createdAt:string; }
+
 export interface MissionEvent {
   id: string;
   missionId: string;
-  type: "mission.created" | "mission.started" | "task.started" | "task.completed" | "task.failed" | "mission.adaptation" | "mission.completed" | "mission.failed";
+  type: "mission.created" | "mission.started" | "task.started" | "task.completed" | "task.failed" | "mission.adaptation" | "mission.debate" | "mission.completed" | "mission.failed";
   message: string;
   agentId?: string;
   taskId?: string;

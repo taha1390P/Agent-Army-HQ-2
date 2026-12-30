@@ -12,6 +12,7 @@ class MemoryStore {
   private readonly memories = new Map<string, AgentMemory>();
   private readonly messages = new Map<string, AgentMessage>();
   private readonly qualityReviews = new Map<string, QualityReview>();
+  private readonly missionDebates = new Map<string, import("../domain/types.js").MissionDebate[]>();
   private readonly agentLessons = new Map<string, AgentLesson>();
   private readonly approvals = new Map<string, import('../domain/types.js').ToolApproval>();
 
@@ -141,6 +142,9 @@ class MemoryStore {
     this.approvals.set(id, updated);
     return updated;
   }
+  async createMissionDebate(input:Omit<import("../domain/types.js").MissionDebate,"id"|"createdAt">):Promise<import("../domain/types.js").MissionDebate>{const item={id:randomUUID(),...input,createdAt:new Date().toISOString()};this.missionDebates.set(item.missionId,[...(this.missionDebates.get(item.missionId)??[]),item]);return item;}
+  async listMissionDebates(missionId:string):Promise<import("../domain/types.js").MissionDebate[]>{return this.missionDebates.get(missionId)??[];}
+
   async createQualityReview(input: Omit<QualityReview, "id" | "createdAt">): Promise<QualityReview> {
     const review: QualityReview = { id: randomUUID(), ...input, createdAt: new Date().toISOString() };
     this.qualityReviews.set(review.id, review);

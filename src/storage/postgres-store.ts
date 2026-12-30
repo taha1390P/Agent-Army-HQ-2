@@ -145,6 +145,10 @@ class PostgresStore {
     const {rows}=await this.pool.query("UPDATE tool_approvals SET status=$2,decision_note=$3,updated_at=now() WHERE id=$1 AND status='pending' RETURNING *",[id,status,decisionNote??null]);
     return rows[0]?this.mapToolApproval(rows[0]):undefined;
   }
+  async createMissionDebate(input:Omit<import("../domain/types.js").MissionDebate,"id"|"createdAt">):Promise<import("../domain/types.js").MissionDebate>{const {rows}=await this.pool.query("INSERT INTO mission_debates(id,mission_id,topic,participants,proposals,critiques,decision,confidence,dissent) VALUES($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,$7,$8,$9::jsonb) RETURNING *",[randomUUID(),input.missionId,input.topic,JSON.stringify(input.participants),JSON.stringify(input.proposals),JSON.stringify(input.critiques),input.decision,input.confidence,JSON.stringify(input.dissent)]);return this.mapMissionDebate(rows[0]);}
+  async listMissionDebates(missionId:string):Promise<import("../domain/types.js").MissionDebate[]>{const {rows}=await this.pool.query("SELECT * FROM mission_debates WHERE mission_id=$1 ORDER BY created_at DESC LIMIT 10",[missionId]);return rows.map(row=>this.mapMissionDebate(row));}
+  private mapMissionDebate(row:any):import("../domain/types.js").MissionDebate{return{id:row.id,missionId:row.mission_id,topic:row.topic,participants:row.participants,proposals:row.proposals,critiques:row.critiques,decision:row.decision,confidence:row.confidence,dissent:row.dissent,createdAt:iso(row.created_at)!};}
+
   async createQualityReview(input: Omit<QualityReview, "id" | "createdAt">): Promise<QualityReview> {
     const { rows } = await this.pool.query("INSERT INTO quality_reviews(id,mission_id,task_id,agent_id,score,verdict,flags,summary) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8) RETURNING *", [randomUUID(),input.missionId,input.taskId,input.agentId,input.score,input.verdict,JSON.stringify(input.flags),input.summary]);
     return this.mapQualityReview(rows[0]);
