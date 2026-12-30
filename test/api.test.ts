@@ -187,3 +187,27 @@ test("approved web research permissions are atomically consumed once", async () 
   assert.equal(await store.consumeToolApproval(created.id), undefined);
   assert.equal((await store.getToolApproval(created.id))?.status, "executed");
 });
+
+test("research search rejects pending and query-mismatched approvals", async () => {
+  const created = await store.createToolApproval({
+    toolId: "web-research",
+    requestedByAgentId: "researcher",
+    title: "Scoped research test",
+    payloadSummary: "Compare public sources about battery recycling.",
+    risk: "medium"
+  });
+  const pending = await app.inject({
+    method: "POST",
+    url: "/api/research/search",
+    payload: { approvalId: created.id, query: "Compare public sources about battery recycling." }
+  });
+  assert.equal(pending.statusCode, 403);
+  await store.decideToolApproval(created.id, "approved", "Approved exact query.");
+  const mismatch = await app.inject({
+    method: "POST",
+    url: "/api/research/search",
+    payload: { approvalId: created.id, query: "Find the best gaming laptops." }
+  });
+  assert.equal(mismatch.statusCode, 403);
+  assert.equal((await store.getToolApproval(created.id))?.status, "approved");
+});
