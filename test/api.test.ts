@@ -9,6 +9,7 @@ import { buildAgentSpecialization } from "../src/analytics/specialization.js";
 import { buildKnowledgeGraph } from "../src/analytics/knowledge-graph.js";
 import { retrieveKnowledge } from "../src/analytics/semantic-retrieval.js";
 import { selectSharedLessons } from "../src/analytics/cross-agent-learning.js";
+import { buildStrategyReview } from "../src/analytics/strategy-advisor.js";
 import { allocateAgents } from "../src/orchestration/allocator.js";
 import { AGENTS } from "../src/agents/registry.js";
 import { attachTaskDependencies, getDependencyWaves } from "../src/orchestration/dependency-graph.js";
@@ -508,4 +509,25 @@ test("shared learning API validates agent and query", async () => {
   assert.equal(bad.statusCode,404);
   const invalid = await app.inject({method:"GET",url:"/api/learning/shared?agentId=developer&query=x"});
   assert.equal(invalid.statusCode,400);
+});
+
+test("strategy advisor grounds recommendations in failures, QA and missing criteria", () => {
+  const mission = { id:"strategy-1", objective:"Build a secure API", status:"completed" as const, createdAt:"2026-01-01T00:00:00.000Z", updatedAt:"2026-01-02T00:00:00.000Z", executionMode:"mock" as const, tasks:[
+    { id:"s1", agentId:"developer", title:"Implement API", status:"completed" as const, output:"Implemented endpoint.", revisionCount:2, acceptanceCriteria:[] },
+    { id:"s2", agentId:"tester", title:"Test API", status:"failed" as const, error:"Tests failed.", acceptanceCriteria:["All tests pass"] }
+  ] };
+  const reviews = [{ id:"q1", missionId:"strategy-1", taskId:"s1", agentId:"developer", score:55, verdict:"revise" as const, flags:["too_short"], summary:"Needs more detail.", createdAt:"2026-01-02T00:00:00.000Z" }];
+  const result = buildStrategyReview(mission, [mission], reviews);
+  assert.equal(result.outcome.failed,1);
+  assert.equal(result.outcome.averageStructuralQuality,55);
+  assert.ok(result.findings.some(x=>x.key==="task_failures"));
+  assert.ok(result.findings.some(x=>x.key==="quality_below_target"));
+  assert.ok(result.findings.some(x=>x.key==="rework"));
+  assert.ok(result.findings.some(x=>x.key==="missing_acceptance_criteria"));
+  assert.match(result.policy,/No agent prompts/);
+});
+
+test("strategy review API returns 404 for unknown missions", async () => {
+  const response = await app.inject({method:"GET",url:"/api/missions/unknown-mission/strategy-review"});
+  assert.equal(response.statusCode,404);
 });

@@ -192,3 +192,11 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - Pending and rejected lessons are never shared. Lessons do not override system instructions, safety policy, or task acceptance criteria.
 - `GET /api/learning/shared?agentId=developer&query=API%20authorization&limit=5` previews relevant approved lessons for a recipient agent.
 - This is controlled knowledge transfer, not autonomous policy modification or model fine-tuning.
+
+
+## Stage 28 — Evidence-Based Strategy Review
+
+- `GET /api/missions/:missionId/strategy-review` reviews a mission against its task outcomes, structural QA, adaptive revisions, acceptance criteria, and historical specialist performance.
+- Findings include severity, supporting evidence, and a bounded recommendation. Confidence reflects the amount of available outcome and QA evidence.
+- The HQ mission detail view can request and display the review.
+- Recommendations are advisory only: no prompts, allocation rules, or mission records are modified automatically. Structural QA is not factual verification.

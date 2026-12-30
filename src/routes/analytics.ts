@@ -4,8 +4,15 @@ import { buildPerformanceAnalytics } from "../analytics/performance.js";
 import { buildAgentReputation } from "../analytics/reputation.js";
 import { buildAgentSpecialization } from "../analytics/specialization.js";
 import { buildKnowledgeGraph } from "../analytics/knowledge-graph.js";
+import { buildStrategyReview } from "../analytics/strategy-advisor.js";
 
 export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<void> {
+  app.get<{Params:{missionId:string}}>("/api/missions/:missionId/strategy-review", async (request, reply) => {
+    const [mission, history, reviews] = await Promise.all([store.getMission(request.params.missionId), store.listMissions(), store.listQualityReviews()]);
+    if (!mission) return reply.code(404).send({error:"Mission not found."});
+    return buildStrategyReview(mission, history, reviews);
+  });
+
   app.get("/api/analytics/agents", async () => {
     const [missions, reviews] = await Promise.all([store.listMissions(), store.listQualityReviews()]);
     const result = buildPerformanceAnalytics(missions, reviews);

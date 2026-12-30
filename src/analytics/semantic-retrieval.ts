@@ -2,6 +2,9 @@ import type { AgentMemory, Mission } from "../domain/types.js";
 const aliases: Record<string,string[]> = {
   security:["امنیت","امنیتی","auth","authentication","authorization","vulnerability","threat"],
   امنيت:["security","امنیت","احراز","دسترسی"],
+  امنیت:["security","امنیتی","auth","authentication","authorization","احراز","هویت"],
+  احراز:["authentication","auth","identity","امنیت","هویت"],
+  هویت:["identity","authentication","auth","احراز"],
   bug:["باگ","خطا","اشکال","defect","issue"],
   باگ:["bug","error","defect","خطا"],
   performance:["کارایی","بهره وری","سرعت","optimization","بهینه سازی"],
