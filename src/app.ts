@@ -7,7 +7,7 @@ import { registerMissionRoutes } from "./routes/missions.js";
 import { registerMemoryRoutes } from "./routes/memory.js";
 import { registerToolRoutes } from "./routes/tools.js";
 import { registerResearchRoutes } from "./routes/research.js";
-import { registerImageRoutes } from "./routes/images.js";
+import { registerImageRoutes } from "./routes/images.js";\nimport { registerVideoRoutes } from "./routes/videos.js";
 import { getProviderStatus, testProviderConnection } from "./providers/llm.js";
 import { store } from "./storage/memory-store.js";
 
@@ -48,7 +48,7 @@ export async function buildApp() {
     await registerMemoryRoutes(instance);
     await registerToolRoutes(instance);
     await registerResearchRoutes(instance);
-    await registerImageRoutes(instance);
+    await registerImageRoutes(instance);\n    await registerVideoRoutes(instance);
   });
   app.setErrorHandler((error, _request, reply) => {
     app.log.error(error);
