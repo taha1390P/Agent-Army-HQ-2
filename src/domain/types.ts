@@ -125,7 +125,7 @@ export interface AgentMessage {
   updatedAt: string;
 }
 export interface CreateAgentMessageInput {
-  missionId?: string;
+  missionId?: string | undefined;
   senderAgentId: string;
   recipientAgentId: string;
   kind: AgentMessageKind;
