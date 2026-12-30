@@ -117,4 +117,4 @@ The tool registry declares web research, image generation, video generation, wor
 - Configure `REPLICATE_API_TOKEN` only on the server. It is shared with the image adapter and is never returned by status endpoints or sent to the browser.
 - `GET /api/videos/status` reports provider readiness. `POST /api/videos/generate` requires an approved `video-generation` approval whose payload summary exactly matches the prompt. Approval is consumed before generation to prevent duplicate charges.
 - Prompts are limited to 1,800 characters, generation has a three-minute timeout, and output URLs must use HTTPS Replicate delivery hosts.
-- Tests validate approval and request handling without making paid external calls.
+- To let the `media-director` agent generate a video during a mission, create and approve a `video-generation` approval whose prompt exactly matches the mission objective, with `requestedByAgentId: "media-director"`, then run a mission containing that agent.\n- Tests validate approval and request handling without making paid external calls.
