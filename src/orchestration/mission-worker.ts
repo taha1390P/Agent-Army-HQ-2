@@ -18,6 +18,7 @@ export function startMissionWorker() {
           continue;
         }
         active = true;
+        const heartbeat = setInterval(() => { void store.renewMissionJobLease(job.id, workerId, env.WORKER_LEASE_MS); }, Math.max(3000, Math.floor(env.WORKER_LEASE_MS / 3)));
         try {
           await runMission(job.missionId);
           const mission = await store.getMission(job.missionId);
@@ -29,6 +30,7 @@ export function startMissionWorker() {
         } catch (error) {
           await store.failMissionJob(job.id, workerId, error instanceof Error ? error.message : "Unknown worker failure");
         } finally {
+          clearInterval(heartbeat);
           active = false;
         }
       } catch (error) {
