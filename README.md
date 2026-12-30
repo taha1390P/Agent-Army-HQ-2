@@ -154,3 +154,8 @@ The mission runner now performs up to two bounded adaptation rounds after its in
 ## Stage 22: Multi-agent debate and consensus
 
 Missions can now run an explicit debate over completed specialist reports. The engine selects up to three available specialist reports, requests independent positions in parallel, runs one bounded critique round, and asks the Commander to synthesize a decision with an explicit confidence score and unresolved dissent. Proposals, critiques, participants, consensus, and confidence are persisted in `mission_debates` and surfaced in the mission timeline and detail view. The API exposes `GET /api/missions/:id/debates` and `POST /api/missions/:id/debate`. A mission is limited to three debate sessions. This is model-assisted structured deliberation, not proof of truth: the confidence value is model-reported and source evidence still requires verification. Run migration `014_multi_agent_debate` before deploying.
+
+
+## Stage 23: Agent reputation and trust
+
+The reputation endpoint GET /api/reputation/agents derives trust from stored completed/failed task outcomes and QA reviews. When QA exists, the raw score combines QA quality (70%) and task success (30%); otherwise it uses task success alone. A four-observation neutral prior shrinks small samples toward 50. Confidence is based on the larger of task attempts and review count. Agents with no evidence remain explicitly unrated. Debate confidence, agreement, and majority votes are not reputation evidence. Smart allocation uses confidence-weighted trust, and debate participant selection considers trust alongside role relevance. Trust is advisory and does not disable agents. No migration is required because the score is computed from existing mission and QA records.

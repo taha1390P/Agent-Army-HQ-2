@@ -1,5 +1,6 @@
 import { AGENTS } from "../agents/registry.js";
 import { getLlmProvider } from "../providers/llm.js";
+import { buildAgentReputation } from "../analytics/reputation.js";
 import { store } from "../storage/memory-store.js";
 import type { MissionDebateEntry } from "../domain/types.js";
 
@@ -13,7 +14,10 @@ export async function runMissionDebate(missionId:string,topic?:string){
  const mission=await store.getMission(missionId);if(!mission)throw new Error("Mission not found.");
  const provider=getLlmProvider();if(!provider)throw new Error("LLM provider is not configured.");
  const completed=mission.tasks.filter(t=>t.agentId!=="commander"&&t.status==="completed"&&t.output);
- const sorted=completed.sort((a,b)=>{const ai=ROLE_PRIORITY.indexOf(a.agentId),bi=ROLE_PRIORITY.indexOf(b.agentId);return (ai<0?99:ai)-(bi<0?99:bi);});
+ const reputation=buildAgentReputation(await store.listMissions(),await store.listQualityReviews()).agents;
+ const trustByAgent=new Map(reputation.map(item=>[item.agentId,item.trustScore]));
+ const selectionScore=(agentId:string)=>{const index=ROLE_PRIORITY.indexOf(agentId);const roleScore=index<0?10:100-index*9;const trust=trustByAgent.get(agentId)??50;return roleScore*0.7+trust*0.3;};
+ const sorted=completed.sort((a,b)=>selectionScore(b.agentId)-selectionScore(a.agentId));
  const selected=sorted.slice(0,3);if(selected.length<2)throw new Error("At least two completed specialist reports are required for a debate.");
  const debateTopic=(topic?.trim()||mission.objective).slice(0,1000);
  const proposals:MissionDebateEntry[]=await Promise.all(selected.map(async task=>{

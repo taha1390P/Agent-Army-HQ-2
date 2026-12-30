@@ -1,6 +1,6 @@
 import { AGENTS } from "../agents/registry.js";
 import type { AgentAssignment, AgentRecord, Mission, QualityReview } from "../domain/types.js";
-import { buildPerformanceAnalytics } from "../analytics/performance.js";
+import { buildAgentReputation } from "../analytics/reputation.js";
 export interface AllocationResult { agentIds:string[]; assignments:Record<string,AgentAssignment>; mode:"auto"|"all"|"manual"; candidates:Array<{agentId:string;score:number;relevance:number;performance:number;availability:number;selected:boolean;reason:string}>; }
 const profiles:Record<string,string[]> = {
 architect:["architecture","architect","system design","technical design","معماری","طراحی سیستم","ساختار نرم افزار","زیرساخت"],
@@ -21,7 +21,7 @@ writer:["write","writing","article","copy","content","documentation","document",
 const fallback=["planner","researcher","writer","tester","qa-monitor"];
 const clean=(value:string)=>value.toLocaleLowerCase().replace(/[\u200c\s]+/g," ").trim();
 export function allocateAgents(objective:string,agents:AgentRecord[],missions:Mission[],reviews:QualityReview[],mode:"auto"|"all"|"manual"="auto",manualIds:string[]=[]):AllocationResult{
- const performance=buildPerformanceAnalytics(missions,reviews).agents,stats=new Map(performance.map(x=>[x.agentId,x]));
+ const reputation=buildAgentReputation(missions,reviews).agents,stats=new Map(reputation.map(x=>[x.agentId,x]));
  const active=agents.filter(a=>a.id!=="commander"&&a.status!=="disabled"),text=clean(objective);
  const matched=Object.entries(profiles).map(([agentId,terms])=>({agentId,hits:terms.filter(term=>text.includes(clean(term)))})).filter(x=>x.hits.length>0);
  const relevance=new Map<string,number>();
@@ -30,11 +30,11 @@ export function allocateAgents(objective:string,agents:AgentRecord[],missions:Mi
  else {if(!relevance.has("planner"))relevance.set("planner",24);if(!relevance.has("tester"))relevance.set("tester",18);if(!relevance.has("qa-monitor"))relevance.set("qa-monitor",16);}
  const scored=active.map(agent=>{
   const rel=relevance.get(agent.id)??0,stat=stats.get(agent.id),perf=stat?.performanceIndex??60;
-  const confidence=stat?.confidence==="high"?1:stat?.confidence==="medium"?0.65:0.35,perfAdjusted=60+(perf-60)*confidence;
-  const availability=agent.status==="idle"?100:35,score=Math.round(rel*0.72+perfAdjusted*0.18+availability*0.10-(agent.status==="working"?8:0));
+  const confidence=stat?.confidence==="high"?1:stat?.confidence==="medium"?0.65:0.35,trustAdjusted=60+(perf-60)*confidence;
+  const availability=agent.status==="idle"?100:35,score=Math.round(rel*0.72+trustAdjusted*0.18+availability*0.10-(agent.status==="working"?8:0));
   const hits=matched.find(x=>x.agentId===agent.id)?.hits??[];
-  const reason=hits.length?"تطابق تخصص با موضوع ("+hits.slice(0,3).join("، ")+")؛ ارتباط "+rel+"/100، عملکرد تعدیل‌شده "+Math.round(perfAdjusted)+"/100 و وضعیت "+(agent.status==="idle"?"آزاد":"مشغول")+".":"نقش پشتیبان برای پوشش "+(agent.id==="planner"?"برنامه‌ریزی":agent.id==="tester"?"اعتبارسنجی":agent.id==="qa-monitor"?"کنترل کیفیت":"وظایف عمومی")+"؛ ارتباط پایه "+rel+"/100 و عملکرد تعدیل‌شده "+Math.round(perfAdjusted)+"/100.";
-  return {agentId:agent.id,score,relevance:rel,performance:Math.round(perfAdjusted),availability,selected:false,reason};
+  const reason=hits.length?"تطابق تخصص با موضوع ("+hits.slice(0,3).join("، ")+")؛ ارتباط "+rel+"/100، اعتماد تعدیل‌شده "+Math.round(trustAdjusted)+"/100 و وضعیت "+(agent.status==="idle"?"آزاد":"مشغول")+".":"نقش پشتیبان برای پوشش "+(agent.id==="planner"?"برنامه‌ریزی":agent.id==="tester"?"اعتبارسنجی":agent.id==="qa-monitor"?"کنترل کیفیت":"وظایف عمومی")+"؛ ارتباط پایه "+rel+"/100 و اعتماد تعدیل‌شده "+Math.round(trustAdjusted)+"/100.";
+  return {agentId:agent.id,score,relevance:rel,performance:Math.round(trustAdjusted),availability,selected:false,reason};
  }).sort((a,b)=>b.score-a.score||a.agentId.localeCompare(b.agentId));
  let selected:string[];
  if(mode==="all")selected=active.map(a=>a.id);
