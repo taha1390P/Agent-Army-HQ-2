@@ -88,7 +88,7 @@ export interface SaveMemoryInput {
 
 
 export type ToolRisk = "low" | "medium" | "high" | "critical";
-export type ToolApprovalStatus = "pending" | "approved" | "rejected" | "expired";
+export type ToolApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "executed";
 export interface ToolApproval {
   id: string;
   toolId: string;
