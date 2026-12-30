@@ -32,6 +32,10 @@ npm run dev
 
 When `DATABASE_URL` is absent, the service uses an in-memory store and all mission history is lost on restart. When configured, mission records, task reports, agent runtime statuses, and mission activity events are stored in PostgreSQL. The migration runner applies numbered migrations in order, including `003_mission_jobs.sql` for the worker queue and `004_agent_memory.sql` for agent/shared memory.
 
+## Command dashboard
+
+Open the service root URL (for example `http://localhost:3000/`) to use the responsive Agent Army HQ dashboard. It shows the 15-agent roster and runtime states, mission list and task progress, mission detail/activity timeline, shared memory, provider and persistence status, and a form to create missions and enqueue execution. If API authentication is enabled, enter the bearer token in the dashboard token field; it is held in the current browser session only. The dashboard refreshes operational data periodically. The page itself is served separately from protected `/api/*` routes.
+
 ## API
 
 - `GET /health` — health check
