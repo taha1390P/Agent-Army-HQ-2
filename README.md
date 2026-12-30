@@ -250,6 +250,7 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 - Recent QA trend is measured against the previous three reviews. No allocation change occurs until both windows contain at least three reviews.
 - Trend adjustment is bounded to ±6 points and is integrated into the performance component used by automatic allocation and strategy ranking.
 - Dashboard exposes trend, evidence windows, adjustment, confidence, strongest skill, and lesson counts.
+- `POST /api/agent-development/:agentId/practice` with `{ "skillId": "..." }` creates a bounded practice mission for a specialist skill that needs evidence or targeted practice. It includes the Commander as supervisor, a single specialist task, explicit validation criteria, and a dependency from the practice task to the supervisor task. The mission is not executed automatically; start it separately with `POST /api/missions/:id/run`. A configured LLM provider is required to run it. Practice missions contribute normal task/QA evidence after completion; they do not directly promote skill status or rewrite agent prompts.
 - `GET /api/agent-intelligence` provides the profiles; optional `objective` query parameter exposes matching skills.
 - No model training, no self-modifying prompts, and no fabricated expertise. Lesson content does not directly change numeric trust or allocation scores.
 - Profiles are computed from existing mission and QA history; no database migration is required.

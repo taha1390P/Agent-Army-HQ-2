@@ -725,6 +725,28 @@ test("agent development recommends targeted practice when task and QA evidence s
   assert.ok(debugging.validationCriteria.length>=3);
 });
 
+test("agent practice endpoint creates a bounded mission only for a recommended skill", async () => {
+  const response=await app.inject({method:"POST",url:"/api/agent-development/developer/practice",payload:{skillId:"debugging"}});
+  assert.equal(response.statusCode,201);
+  const body=response.json();
+  assert.equal(body.practice.agentId,"developer");
+  assert.equal(body.practice.skillId,"debugging");
+  assert.equal(body.mission.tasks.length,2);
+  assert.ok(body.mission.tasks.some((task:{agentId:string})=>task.agentId==="commander"));
+  assert.ok(body.mission.tasks.some((task:{agentId:string})=>task.agentId==="developer"));
+  assert.equal(body.mission.executionMode==="not_configured"||body.mission.executionMode==="mock"||body.mission.executionMode==="live",true);
+  assert.match(body.message,/explicitly|explicit/i);
+});
+
+test("agent practice endpoint rejects unknown agents and skills", async () => {
+  const unknownAgent=await app.inject({method:"POST",url:"/api/agent-development/not-an-agent/practice",payload:{skillId:"debugging"}});
+  assert.equal(unknownAgent.statusCode,404);
+  const unknownSkill=await app.inject({method:"POST",url:"/api/agent-development/developer/practice",payload:{skillId:"nonexistent-skill"}});
+  assert.equal(unknownSkill.statusCode,404);
+  const invalid=await app.inject({method:"POST",url:"/api/agent-development/developer/practice",payload:{skillId:"x"}});
+  assert.equal(invalid.statusCode,400);
+});
+
 test("agent development endpoint validates and filters agent IDs", async () => {
   const all=await app.inject({method:"GET",url:"/api/agent-development"});
   assert.equal(all.statusCode,200);

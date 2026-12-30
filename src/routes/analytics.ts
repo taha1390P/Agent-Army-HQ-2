@@ -10,6 +10,8 @@ import { compareMissionStrategies } from "../analytics/strategy-experiments.js";
 import { analyzeStrategyExperiment } from "../analytics/strategy-experiment-analysis.js";
 import { buildAgentIntelligence } from "../analytics/agent-intelligence.js";
 import { buildAgentDevelopment } from "../analytics/agent-development.js";
+import { AGENTS } from "../agents/registry.js";
+import { getLlmProvider } from "../providers/llm.js";
 
 export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<void> {
 
@@ -127,6 +129,33 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
     const result=buildAgentDevelopment(missions,reviews,lessons,query.agentId);
     if(query.agentId&&!result.agents.length)return reply.code(404).send({error:"Agent not found."});
     return result;
+  });
+
+  app.post<{Params:{agentId:string}}>("/api/agent-development/:agentId/practice",async(request,reply)=>{
+    const schema=z.object({skillId:z.string().trim().min(2).max(80)});
+    const parsed=schema.safeParse(request.body);
+    if(!parsed.success)return reply.code(400).send({error:"Provide a valid skillId.",details:parsed.error.flatten()});
+    const agent=AGENTS.find(item=>item.id===request.params.agentId&&item.id!=="commander");
+    if(!agent)return reply.code(404).send({error:"Specialist agent not found."});
+    const [missions,reviews,lessons]=await Promise.all([store.listMissions(),store.listQualityReviews(),store.listAgentLessons()]);
+    const development=buildAgentDevelopment(missions,reviews,lessons,agent.id);
+    const profile=development.agents[0];
+    const skill=profile?.skills.find(item=>item.skillId===parsed.data.skillId);
+    if(!skill)return reply.code(404).send({error:"Skill not found for this agent."});
+    if(skill.action==="maintain")return reply.code(409).send({error:"This skill currently has no evidence-based practice gap.",skill});
+    const objective="Skill practice ["+skill.skillId+"] for "+agent.title+": "+skill.practiceObjective;
+    const provider=getLlmProvider();
+    const executionMode=provider?(process.env.LLM_PROVIDER==="mock"?"mock":"live"):"not_configured";
+    const taskPlans=[
+      {agentId:"commander",title:"Training supervisor review",brief:"Supervise a bounded skill-development exercise for "+agent.title+". Review the specialist deliverable against the stated validation criteria and distinguish verified strengths from remaining gaps.",acceptanceCriteria:["The exercise scope stays limited to the selected skill.","The final review references the supplied validation criteria.","No unsupported skill promotion is claimed."],dependsOn:[]},
+      {agentId:agent.id,title:"Practice: "+skill.skillName,brief:skill.exercise+"\n\nPractice objective: "+skill.practiceObjective+"\n\nValidation criteria:\n"+skill.validationCriteria.map((item,index)=>(index+1)+". "+item).join("\n"),acceptanceCriteria:skill.validationCriteria,dependsOn:["commander"]}
+    ];
+    const mission=await store.createMission(objective,["commander",agent.id],executionMode,{
+      commander:{score:100,reason:"Independent training supervision and validation."},
+      [agent.id]:{score:100,reason:"Explicitly selected for targeted practice in "+skill.skillName+"."}
+    },taskPlans);
+    await store.addEvent(mission.id,{type:"mission.created",message:"Targeted skill-practice mission created for "+agent.id+" / "+skill.skillId+". Execution requires an explicitly configured provider and a separate run request."});
+    return reply.code(201).send({mission,practice:{agentId:agent.id,skillId:skill.skillId,skillName:skill.skillName,priority:skill.priority,proficiency:skill.proficiency,evidenceCount:skill.evidenceCount,validationCriteria:skill.validationCriteria},canRun:Boolean(provider),message:provider?"Practice mission created. Start it explicitly with POST /api/missions/:id/run.":"Practice mission saved. Configure an LLM provider before running it; no training was executed automatically."});
   });
 
   app.get("/api/agent-intelligence",async(request)=>{
