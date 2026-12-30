@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test test/api.test.ts",
     "db:migrate": "tsx scripts/migrate.ts",
-    "test:smoke": "tsx scripts/smoke-test.ts"
+    "test:smoke": "tsx scripts/smoke-test.ts",
+    "test:postgres": "tsx scripts/postgres-smoke.ts"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

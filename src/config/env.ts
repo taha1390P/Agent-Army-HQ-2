@@ -28,3 +28,7 @@ const schema = z.object({
 export const env = schema.parse(process.env);
 export const hasLiveProvider = env.LLM_PROVIDER === "openai-compatible" && Boolean(env.LLM_API_KEY && env.LLM_MODEL);
 export const isMockProvider = env.LLM_PROVIDER === "mock";
+
+if (env.NODE_ENV === "production" && !env.DATABASE_URL) {
+  throw new Error("DATABASE_URL must be configured in production. Refusing to start with volatile in-memory storage.");
+}

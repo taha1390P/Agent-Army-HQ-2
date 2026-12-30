@@ -331,7 +331,7 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 9. Back up PostgreSQL and monitor server logs, queue leases, provider quota, and API rate limits.
 10. Keep external action execution disabled until each provider adapter, approval path, and failure/retry behavior has been tested independently.
 
-CI also runs an end-to-end mock smoke test: it queues a mission, executes two specialists and Commander through the background worker, and verifies completion events and resource telemetry. This does not prove live credentials, provider quota, external media generation, real PostgreSQL availability, or a full 15-agent live mission. Those checks must be performed in the target deployment environment.
+CI also runs an end-to-end mock smoke test: it queues a mission, executes two specialists and Commander through the background worker, and verifies completion events and resource telemetry. A PostgreSQL 16 service also receives all 20 migrations, followed by persistence, audit-log, memory, queue, and resource-usage integration checks. This does not prove live credentials, provider quota, external media generation, real PostgreSQL availability, or a full 15-agent live mission. Those checks must be performed in the target deployment environment.
 
 ## Railway deployment
 
