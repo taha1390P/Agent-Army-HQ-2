@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import type { AgentRecord, Mission, MissionTask } from "../domain/types.js";
+import type { AgentRecord, Mission, MissionEvent, MissionTask } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 
 type MissionRow = { id:string; objective:string; status:Mission["status"]; created_at:Date|string; updated_at:Date|string; summary:string|null; error:string|null; execution_mode:Mission["executionMode"] };
@@ -16,7 +16,9 @@ class PostgresStore {
     CREATE TABLE IF NOT EXISTS mission_tasks (id UUID PRIMARY KEY, mission_id UUID NOT NULL REFERENCES missions(id) ON DELETE CASCADE, agent_id TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('queued','running','completed','failed')), output TEXT, error TEXT, started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ);
     CREATE INDEX IF NOT EXISTS mission_tasks_mission_idx ON mission_tasks(mission_id);
     CREATE INDEX IF NOT EXISTS missions_created_at_idx ON missions(created_at DESC);
-    CREATE TABLE IF NOT EXISTS agent_runtime (agent_id TEXT PRIMARY KEY, status TEXT NOT NULL CHECK(status IN ('idle','working','disabled')), updated_at TIMESTAMPTZ NOT NULL DEFAULT now());`);
+    CREATE TABLE IF NOT EXISTS agent_runtime (agent_id TEXT PRIMARY KEY, status TEXT NOT NULL CHECK(status IN ('idle','working','disabled')), updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+    CREATE TABLE IF NOT EXISTS mission_events (id UUID PRIMARY KEY, mission_id UUID NOT NULL REFERENCES missions(id) ON DELETE CASCADE, type TEXT NOT NULL, message TEXT NOT NULL, agent_id TEXT, task_id UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+    CREATE INDEX IF NOT EXISTS mission_events_mission_created_idx ON mission_events(mission_id, created_at);`);
     for(const agent of AGENTS) await this.pool.query("INSERT INTO agent_runtime(agent_id,status) VALUES($1,'idle') ON CONFLICT(agent_id) DO NOTHING",[agent.id]);
   }
   async listAgents():Promise<AgentRecord[]>{
@@ -27,11 +29,18 @@ class PostgresStore {
   async createMission(objective:string,agentIds:string[],executionMode:Mission["executionMode"]):Promise<Mission>{
     const client=await this.pool.connect();const now=new Date().toISOString();
     const mission:Mission={id:randomUUID(),objective,status:"queued",createdAt:now,updatedAt:now,tasks:agentIds.map(agentId=>({id:randomUUID(),agentId,title:AGENTS.find(a=>a.id===agentId)?.title??agentId,status:"queued"})),executionMode};
-    try{await client.query("BEGIN");await client.query("INSERT INTO missions(id,objective,status,created_at,updated_at,execution_mode) VALUES($1,$2,$3,$4,$5,$6)",[mission.id,objective,mission.status,now,now,executionMode]);for(const task of mission.tasks)await client.query("INSERT INTO mission_tasks(id,mission_id,agent_id,title,status) VALUES($1,$2,$3,$4,$5)",[task.id,mission.id,task.agentId,task.title,task.status]);await client.query("COMMIT");return mission;}catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+    try{await client.query("BEGIN");await client.query("INSERT INTO missions(id,objective,status,created_at,updated_at,execution_mode) VALUES($1,$2,$3,$4,$5,$6)",[mission.id,objective,mission.status,now,now,executionMode]);for(const task of mission.tasks)await client.query("INSERT INTO mission_tasks(id,mission_id,agent_id,title,status) VALUES($1,$2,$3,$4,$5)",[task.id,mission.id,task.agentId,task.title,task.status]);await client.query("INSERT INTO mission_events(id,mission_id,type,message,created_at) VALUES($1,$2,$3,$4,$5)",[randomUUID(),mission.id,"mission.created","Mission created and queued.",now]);await client.query("COMMIT");return mission;}catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
   }
   private async hydrate(row:MissionRow):Promise<Mission>{
     const {rows}=await this.pool.query<TaskRow>("SELECT id,agent_id,title,status,output,error,started_at,finished_at FROM mission_tasks WHERE mission_id=$1 ORDER BY title",[row.id]);
     return {id:row.id,objective:row.objective,status:row.status,createdAt:iso(row.created_at)!,updatedAt:iso(row.updated_at)!,summary:row.summary??undefined,error:row.error??undefined,executionMode:row.execution_mode,tasks:rows.map(t=>({id:t.id,agentId:t.agent_id,title:t.title,status:t.status,output:t.output??undefined,error:t.error??undefined,startedAt:iso(t.started_at),finishedAt:iso(t.finished_at)}))};
+  }
+  async addEvent(missionId:string,event:Omit<MissionEvent,"id"|"missionId"|"createdAt">):Promise<void>{
+    await this.pool.query("INSERT INTO mission_events(id,mission_id,type,message,agent_id,task_id) VALUES($1,$2,$3,$4,$5,$6)",[randomUUID(),missionId,event.type,event.message,event.agentId??null,event.taskId??null]);
+  }
+  async listEvents(missionId:string):Promise<MissionEvent[]>{
+    const {rows}=await this.pool.query("SELECT id,mission_id,type,message,agent_id,task_id,created_at FROM mission_events WHERE mission_id=$1 ORDER BY created_at ASC",[missionId]);
+    return rows.map(row=>({id:row.id,missionId:row.mission_id,type:row.type,message:row.message,agentId:row.agent_id??undefined,taskId:row.task_id??undefined,createdAt:iso(row.created_at)!}));
   }
   async getMission(id:string):Promise<Mission|undefined>{const {rows}=await this.pool.query<MissionRow>("SELECT * FROM missions WHERE id=$1",[id]);return rows[0]?this.hydrate(rows[0]):undefined;}
   async listMissions():Promise<Mission[]>{const {rows}=await this.pool.query<MissionRow>("SELECT * FROM missions ORDER BY created_at DESC LIMIT 200");return Promise.all(rows.map(row=>this.hydrate(row)));}
