@@ -1,30 +1,38 @@
 import "dotenv/config";
 import Fastify from "fastify";
-import { z } from "zod";
+import { env, hasLiveProvider, isMockProvider } from "./config/env.js";
+import { registerAgentRoutes } from "./routes/agents.js";
+import { registerMissionRoutes } from "./routes/missions.js";
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  HOST: z.string().default("127.0.0.1"),
-  PORT: z.coerce.number().int().positive().default(3000),
-});
-
-const env = envSchema.parse(process.env);
-const app = Fastify({ logger: true });
+const app = Fastify({ logger: true, bodyLimit: 1_048_576 });
 
 app.get("/health", async () => ({
   status: "ok",
   service: "agent-army-hq",
   environment: env.NODE_ENV,
-  timestamp: new Date().toISOString(),
+  timestamp: new Date().toISOString()
 }));
 
-const start = async (): Promise<void> => {
-  try {
-    await app.listen({ host: env.HOST, port: env.PORT });
-  } catch (error) {
-    app.log.error(error);
-    process.exit(1);
-  }
-};
+app.get("/api/system/status", async () => ({
+  service: "Agent Army HQ",
+  version: "0.1.0",
+  registeredAgents: 15,
+  provider: hasLiveProvider ? "openai-compatible" : isMockProvider ? "mock" : "not-configured",
+  persistence: "in-memory",
+  externalActionsEnabled: false
+}));
 
-await start();
+await registerAgentRoutes(app);
+await registerMissionRoutes(app);
+
+app.setErrorHandler((error, _request, reply) => {
+  app.log.error(error);
+  reply.code(500).send({ error: "Internal server error" });
+});
+
+try {
+  await app.listen({ host: env.HOST, port: env.PORT });
+} catch (error) {
+  app.log.error(error);
+  process.exit(1);
+}
