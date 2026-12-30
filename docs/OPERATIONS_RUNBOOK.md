@@ -22,7 +22,7 @@ Optional capabilities:
 1. Install dependencies with Node.js 22: `npm ci` when a lockfile is present, otherwise `npm install`.
 2. Run `npm run typecheck`, `npm test`, `npm run test:smoke`, and `npm run build`.
 3. Configure PostgreSQL and verify network access.
-4. Run `npm run db:migrate` before deploying the new application version.
+4. Run `npm run db:migrate` before deploying the new application version. Railway runs this automatically through the configured pre-deploy command.
 5. Start with `npm start`. The HTTP service starts first, then its background mission worker.
 6. Authenticate and query `GET /api/operations/readiness`.
 7. Do not mark the deployment production-ready unless `productionReady` is true.

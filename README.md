@@ -332,3 +332,7 @@ The `GET /api/specialization/agents` endpoint derives per-agent skill profiles f
 10. Keep external action execution disabled until each provider adapter, approval path, and failure/retry behavior has been tested independently.
 
 CI also runs an end-to-end mock smoke test: it queues a mission, executes two specialists and Commander through the background worker, and verifies completion events and resource telemetry. This does not prove live credentials, provider quota, external media generation, real PostgreSQL availability, or a full 15-agent live mission. Those checks must be performed in the target deployment environment.
+
+## Railway deployment
+
+The repository includes `railway.json` for the Railway RAILPACK builder. The deploy config builds the TypeScript service, applies PostgreSQL migrations in the pre-deploy step, starts the API/worker process, and checks `/health`. Attach a PostgreSQL service and reference its `DATABASE_URL` before the first production deploy. Set `NODE_ENV=production`, `HOST=0.0.0.0`, and a strong `API_AUTH_TOKEN` in Railway's secret variables. Live missions additionally require an OpenAI-compatible provider key and model. The project is not considered production-ready until `/api/operations/readiness` reports `productionReady=true`.
