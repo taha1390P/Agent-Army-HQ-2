@@ -164,3 +164,12 @@ The reputation endpoint GET /api/reputation/agents derives trust from stored com
 ## Stage 24: Agent specialization and skill evolution
 
 The `GET /api/specialization/agents` endpoint derives per-agent skill profiles from terminal task outcomes and linked QA reviews. Each skill has a transparent evidence count, QA average, raw score, conservative prior-adjusted proficiency, confidence, and maturity state (`unproven`, `emerging`, `developing`, or `proven`). A task contributes only when its title, brief, or mission objective matches that skill's explicit keyword taxonomy. One task cannot establish expertise. No new database migration is needed because profiles are derived from existing mission and QA history. Smart allocation now includes objective-specific skill fit alongside role relevance, trust, and availability. This is evidence-based profiling, not model self-training or automatic modification of agent prompts.
+
+
+## Stage 25 — Shared Knowledge Graph
+
+- `GET /api/knowledge-graph?limit=160` derives a bounded graph from completed/failed specialist tasks and linked QA reviews.
+- Nodes represent registered specialists, missions, and recurring concepts extracted from task titles, task briefs, and mission objectives. Edges identify participation, contribution, and mission/concept relationships.
+- QA pass/fail evidence is attached to contribution links. Mixed outcomes remain visible for human review; the graph does not claim that lexical similarity proves a fact or a causal relationship.
+- The HQ dashboard shows graph counts and the strongest evidence connections. The graph is computed from existing mission history, so no additional database migration is required.
+- Concept extraction is lexical and intentionally conservative. This stage does not create embeddings, infer semantic equivalence, or autonomously resolve contradictory claims.

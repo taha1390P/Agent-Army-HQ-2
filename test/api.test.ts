@@ -6,6 +6,7 @@ import { assessReport } from "../src/quality/assessor.js";
 import { buildPerformanceAnalytics } from "../src/analytics/performance.js";
 import { buildAgentReputation } from "../src/analytics/reputation.js";
 import { buildAgentSpecialization } from "../src/analytics/specialization.js";
+import { buildKnowledgeGraph } from "../src/analytics/knowledge-graph.js";
 import { allocateAgents } from "../src/orchestration/allocator.js";
 import { AGENTS } from "../src/agents/registry.js";
 import { attachTaskDependencies, getDependencyWaves } from "../src/orchestration/dependency-graph.js";
@@ -428,3 +429,29 @@ test("reputation endpoint returns a complete roster without inventing scores",as
 test("specialization leaves skills unproven without matching task evidence",()=>{const result=buildAgentSpecialization([],[]);const developer=result.agents.find(x=>x.agentId==="developer");assert.ok(developer);assert.ok(developer?.skills.every(skill=>skill.proficiency===null&&skill.status==="unproven"));});
 test("specialization grows skill evidence only from matching completed or failed tasks",()=>{const mission={id:"skill-m",objective:"Implement TypeScript API and debug backend bug",status:"completed" as const,createdAt:"2026-01-01",updatedAt:"2026-01-01",executionMode:"mock" as const,tasks:[{id:"s1",agentId:"developer",title:"Implement TypeScript API",taskBrief:"Build backend endpoint in TypeScript",status:"completed" as const,finishedAt:"2026-01-02"},{id:"s2",agentId:"developer",title:"Debug backend bug",taskBrief:"Fix backend API issue",status:"failed" as const,finishedAt:"2026-01-03"},{id:"s3",agentId:"developer",title:"Write product copy",taskBrief:"Create a marketing article",status:"completed" as const,finishedAt:"2026-01-04"}]};const reviews=[{id:"sq1",missionId:"skill-m",taskId:"s1",agentId:"developer",score:90,verdict:"pass" as const,flags:[],summary:"good",createdAt:"2026-01-02"}];const result=buildAgentSpecialization([mission],reviews,"Please improve TypeScript backend API");const developer=result.agents.find(x=>x.agentId==="developer");const typescript=developer?.skills.find(x=>x.id==="typescript");const backend=developer?.skills.find(x=>x.id==="backend");assert.equal(typescript?.evidenceCount,1);assert.equal(typescript?.status,"emerging");assert.equal(typescript?.objectiveMatch,true);assert.equal(backend?.evidenceCount,2);assert.equal(backend?.completedTasks,1);assert.equal(backend?.failedTasks,1);});
 test("specialization endpoint returns all specialist profiles",async()=>{const response=await app.inject({method:"GET",url:"/api/specialization/agents"});assert.equal(response.statusCode,200);assert.equal(response.json().agents.length,14);assert.ok(response.json().agents.every((x:{skills:unknown[]})=>x.skills.length>=2));});
+
+test("knowledge graph derives bounded evidence links from task and QA history", async () => {
+  const mission = await store.createMission("Review API security architecture and authentication.", ["commander", "security", "researcher"], "mock");
+  const securityTask = mission.tasks.find(task => task.agentId === "security")!;
+  const researchTask = mission.tasks.find(task => task.agentId === "researcher")!;
+  await store.updateTask(mission.id, securityTask.id, { status: "completed", title: "Review API security authentication" });
+  await store.updateTask(mission.id, researchTask.id, { status: "failed", title: "Research API security authentication" });
+  await store.createQualityReview({ missionId: mission.id, taskId: securityTask.id, agentId: "security", score: 88, verdict: "pass", flags: [], summary: "Passed review." });
+  await store.createQualityReview({ missionId: mission.id, taskId: researchTask.id, agentId: "researcher", score: 20, verdict: "fail", flags: ["short"], summary: "Failed review." });
+  const graph = buildKnowledgeGraph([ (await store.getMission(mission.id))! ], await store.listQualityReviews(mission.id), 100);
+  assert.ok(graph.nodes.some(node => node.type === "agent" && node.id === "agent:security"));
+  assert.ok(graph.nodes.some(node => node.type === "concept" && node.label === "security"));
+  assert.ok(graph.edges.some(edge => edge.relation === "contributed_to" && edge.status === "supported"));
+  assert.ok(graph.edges.some(edge => edge.relation === "contributed_to" && edge.status === "failed"));
+  assert.ok(graph.nodes.length <= 100);
+});
+
+test("knowledge graph API validates limits and returns graph summary", async () => {
+  const invalid = await app.inject({ method: "GET", url: "/api/knowledge-graph?limit=999" });
+  assert.equal(invalid.statusCode, 400);
+  const response = await app.inject({ method: "GET", url: "/api/knowledge-graph?limit=40" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(typeof response.json().summary.nodes, "number");
+  assert.ok(Array.isArray(response.json().nodes));
+  assert.ok(Array.isArray(response.json().edges));
+});
