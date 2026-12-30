@@ -139,3 +139,8 @@ Missions default to `selectionMode: "auto"` when no `agentIds` are supplied. The
 ## Stage 19: Dependency-aware task execution
 
 Mission creation now persists an explicit dependency graph for each task. Engineering dependencies ensure that Developer waits for Architect, Tester and Reviewer wait for Developer, and QA Monitor waits for both review and testing. Data and writing tasks can wait for research, media can wait for image creation, and Commander is linked to every specialist task. The worker executes ready tasks in bounded waves, blocks downstream work after a prerequisite fails, and records the reason in mission events. Run migration `011_task_dependencies` before deploying. This is deterministic workflow orchestration, not dynamic model-generated planning.
+
+
+## Stage 20: Dynamic task planning
+
+Mission creation now asks the configured LLM to produce a structured plan: focused specialist assignments, task briefs, measurable acceptance criteria, and explicit dependencies. The plan is validated against the allowed agent roster, duplicate assignments, missing dependencies, cycles, and selection-mode constraints before it can be persisted. Invalid or unavailable model output falls back to the deterministic allocator; the API exposes whether the plan came from the LLM or the fallback. Task briefs and acceptance criteria are persisted and included in specialist prompts. Run migration `012_dynamic_task_planning` before deploying. A mock provider is not evidence of genuine AI planning.

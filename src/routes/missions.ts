@@ -3,7 +3,7 @@ import { z } from "zod";
 import { AGENTS } from "../agents/registry.js";
 import { getLlmProvider } from "../providers/llm.js";
 import { store } from "../storage/memory-store.js";
-import { allocateAgents } from "../orchestration/allocator.js";
+import { planMission } from "../orchestration/mission-planner.js";
 const createSchema=z.object({objective:z.string().trim().min(8).max(10_000),agentIds:z.array(z.string()).min(1).max(15).optional(),selectionMode:z.enum(["auto","all","manual"]).optional()});
 export async function registerMissionRoutes(app:FastifyInstance):Promise<void>{
  app.post("/api/missions",async(request,reply)=>{
@@ -14,11 +14,11 @@ export async function registerMissionRoutes(app:FastifyInstance):Promise<void>{
   const requested=parsed.data.agentIds??[],unknown=requested.filter(id=>!AGENTS.some(a=>a.id===id));
   if(unknown.length)return reply.code(400).send({error:"Unknown agent IDs",unknown});
   const [agents,missions,reviews]=await Promise.all([store.listAgents(),store.listMissions(),store.listQualityReviews()]);
-  const allocation=allocateAgents(parsed.data.objective,agents,missions,reviews,mode,requested);
+  const planning=await planMission(parsed.data.objective,agents,missions,reviews,mode,requested);
   const provider=getLlmProvider(),executionMode=provider?(process.env.LLM_PROVIDER==="mock"?"mock":"live"):"not_configured";
-  const mission=await store.createMission(parsed.data.objective,allocation.agentIds,executionMode,allocation.assignments);
-  await store.addEvent(mission.id,{type:"mission.created",message:"Smart allocation ("+mode+") selected: "+allocation.agentIds.join(", ")+"."});
-  return reply.code(201).send({mission,canRun:Boolean(provider),allocation:{mode:allocation.mode,selected:allocation.agentIds.map(id=>({agentId:id,...allocation.assignments[id]})),candidates:allocation.candidates},message:provider?"Mission queued with an explainable agent allocation. Start execution with POST /api/missions/:id/run.":"Mission saved, but no LLM provider is configured."});
+  const mission=await store.createMission(parsed.data.objective,planning.agentIds,executionMode,planning.assignments,planning.taskPlans);
+  await store.addEvent(mission.id,{type:"mission.created",message:"Mission plan ("+planning.source+") selected: "+planning.agentIds.join(", ")+". "+planning.rationale});
+  return reply.code(201).send({mission,canRun:Boolean(provider),planning:{source:planning.source,rationale:planning.rationale,...(planning.warning?{warning:planning.warning}:{})},allocation:{mode,selected:planning.agentIds.map(id=>({agentId:id,...planning.assignments[id]}))},message:provider?"Mission planned and queued. Start execution with POST /api/missions/:id/run.":"Mission saved, but no LLM provider is configured."});
  });
  app.get("/api/missions",async()=>({missions:await store.listMissions()}));
  app.get<{Params:{id:string}}>("/api/missions/:id",async(request,reply)=>{const mission=await store.getMission(request.params.id);if(!mission)return reply.code(404).send({error:"Mission not found"});return{mission,job:await store.getMissionJob(mission.id)};});

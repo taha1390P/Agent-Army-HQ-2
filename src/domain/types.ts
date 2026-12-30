@@ -15,6 +15,8 @@ export interface AgentRecord extends AgentDefinition {
   status: AgentStatus;
 }
 
+export interface MissionTaskPlan { agentId:string; title:string; brief:string; acceptanceCriteria:string[]; dependsOn:string[]; }
+
 export interface MissionTask {
   id: string;
   agentId: string;
@@ -26,6 +28,8 @@ export interface MissionTask {
   finishedAt?: string | undefined;
   assignmentScore?: number;
   assignmentReason?: string;
+  taskBrief?: string;
+  acceptanceCriteria?: string[];
   dependencyIds?: string[];
 }
 

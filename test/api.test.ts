@@ -7,6 +7,7 @@ import { buildPerformanceAnalytics } from "../src/analytics/performance.js";
 import { allocateAgents } from "../src/orchestration/allocator.js";
 import { AGENTS } from "../src/agents/registry.js";
 import { attachTaskDependencies, getDependencyWaves } from "../src/orchestration/dependency-graph.js";
+import { validateMissionPlan } from "../src/orchestration/mission-planner.js";
 
 const app = await buildApp();
 after(async () => { await app.close(); });
@@ -402,3 +403,6 @@ test("dependency graph handles omitted specialists and rejects cycles", () => {
   assert.deepEqual(tasks.find(task=>task.agentId==="tester")?.dependencyIds,[]);
   assert.throws(()=>getDependencyWaves([{id:"a",agentId:"a",title:"A",status:"queued",dependencyIds:["b"]},{id:"b",agentId:"b",title:"B",status:"queued",dependencyIds:["a"]}]),/cycle/i);
 });
+
+test("dynamic mission planner validates allowed agents and dependencies",()=>{const p=validateMissionPlan({rationale:"A compact, testable plan for this objective.",tasks:[{agentId:"architect",title:"Design architecture",brief:"Define the system boundaries, components and technical decisions.",acceptanceCriteria:["Components and interfaces are explicitly described."],dependsOn:[]},{agentId:"developer",title:"Implement solution",brief:"Implement the solution according to the agreed architecture and constraints.",acceptanceCriteria:["Implementation follows the architecture and compiles."],dependsOn:["architect"]}]},["architect","developer"]);assert.equal(p.tasks.length,2);assert.deepEqual(p.tasks[1]?.dependsOn,["architect"]);});
+test("dynamic mission planner rejects unauthorized agents, missing dependencies and cycles",()=>{const t=(agentId:string,dependsOn:string[])=>({agentId,title:"A valid task title",brief:"A sufficiently detailed task brief for the specialist.",acceptanceCriteria:["A clear and measurable acceptance criterion."],dependsOn});assert.throws(()=>validateMissionPlan({rationale:"A valid rationale for this plan.",tasks:[t("intruder",[])]},["architect"]),/unauthorized/i);assert.throws(()=>validateMissionPlan({rationale:"A valid rationale for this plan.",tasks:[t("architect",["missing"])]},["architect"]),/not part/i);assert.throws(()=>validateMissionPlan({rationale:"A valid rationale for this plan.",tasks:[t("architect",["developer"]),t("developer",["architect"])]},["architect","developer"]),/cycle/i);});

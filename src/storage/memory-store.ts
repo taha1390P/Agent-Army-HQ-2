@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AgentMemory, AgentMessage, CreateAgentMessageInput, AgentRecord, Mission, MissionEvent, MissionJob, MissionTask, QualityReview, SaveMemoryInput, AgentLesson, CreateAgentLessonInput, AgentAssignment } from "../domain/types.js";
 import { AGENTS } from "../agents/registry.js";
 import { attachTaskDependencies } from "../orchestration/dependency-graph.js";
+import type { MissionTaskPlan } from "../domain/types.js";
 
 class MemoryStore {
   private readonly agents = new Map<string, AgentRecord>(AGENTS.map((agent) => [agent.id, { ...agent, status: "idle" }]));
@@ -21,11 +22,14 @@ class MemoryStore {
     const agent = this.agents.get(id);
     if (agent) this.agents.set(id, { ...agent, status });
   }
-  async createMission(objective: string, agentIds: string[], executionMode: Mission["executionMode"], assignments: Record<string, AgentAssignment> = {}): Promise<Mission> {
+  async createMission(objective: string, agentIds: string[], executionMode: Mission["executionMode"], assignments: Record<string, AgentAssignment> = {}, taskPlans?: MissionTaskPlan[]): Promise<Mission> {
     const now = new Date().toISOString();
-    const tasks: MissionTask[] = attachTaskDependencies(agentIds.map((agentId) => ({
-      id: randomUUID(), agentId, title: this.agents.get(agentId)?.title ?? agentId, status: "queued", ...(assignments[agentId]?.score !== undefined ? { assignmentScore: assignments[agentId].score } : {}), ...(assignments[agentId]?.reason ? { assignmentReason: assignments[agentId].reason } : {})
-    })));
+    const planByAgent = new Map((taskPlans ?? []).map(plan => [plan.agentId,plan]));
+    const explicitDependencies = taskPlans ? Object.fromEntries(taskPlans.map(plan => [plan.agentId,plan.dependsOn])) : undefined;
+    const tasks: MissionTask[] = attachTaskDependencies(agentIds.map((agentId) => {
+      const plan = planByAgent.get(agentId);
+      return { id: randomUUID(), agentId, title: plan?.title ?? this.agents.get(agentId)?.title ?? agentId, status: "queued", ...(plan ? { taskBrief:plan.brief, acceptanceCriteria:plan.acceptanceCriteria } : {}), ...(assignments[agentId]?.score !== undefined ? { assignmentScore: assignments[agentId].score } : {}), ...(assignments[agentId]?.reason ? { assignmentReason: assignments[agentId].reason } : {}) };
+    }), explicitDependencies);
     const mission: Mission = { id: randomUUID(), objective, status: "queued", createdAt: now, updatedAt: now, tasks, executionMode };
     this.missions.set(mission.id, mission);
     await this.addEvent(mission.id, { type: "mission.created", message: "Mission created and queued." });

@@ -12,13 +12,13 @@ const prerequisites: Record<string, string[]> = {
   "automation-operator": ["architect", "developer"]
 };
 
-export function attachTaskDependencies(tasks: MissionTask[]): MissionTask[] {
+export function attachTaskDependencies(tasks: MissionTask[], explicitDependencies?: Record<string,string[]>): MissionTask[] {
   const byAgent = new Map(tasks.map(task => [task.agentId, task]));
   const specialists = tasks.filter(task => task.agentId !== "commander");
   const mapped = tasks.map(task => {
     const dependencies = task.agentId === "commander"
       ? specialists.map(item => item.id)
-      : (prerequisites[task.agentId] ?? []).map(id => byAgent.get(id)?.id).filter((id): id is string => Boolean(id));
+      : (explicitDependencies?.[task.agentId] ?? prerequisites[task.agentId] ?? []).map(id => byAgent.get(id)?.id).filter((id): id is string => Boolean(id));
     return { ...task, dependencyIds: [...new Set(dependencies)].filter(id => id !== task.id) };
   });
   assertAcyclic(mapped);
