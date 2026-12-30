@@ -14,7 +14,9 @@ export async function registerMissionRoutes(app: FastifyInstance): Promise<void>
   app.post("/api/missions", async (request, reply) => {
     const parsed = createSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "Invalid mission payload", details: parsed.error.flatten() });
-    const agentIds = parsed.data.agentIds ?? AGENTS.filter((agent) => agent.id !== "commander").map((agent) => agent.id);
+    const requested = parsed.data.agentIds ?? AGENTS.map((agent) => agent.id);
+    const agentIds = requested.includes("commander") ? requested : [...requested, "commander"];
+    if (agentIds.length > 15) return reply.code(400).send({ error: "A mission can use at most 15 agents." });
     const unknown = agentIds.filter((id) => !AGENTS.some((agent) => agent.id === id));
     if (unknown.length) return reply.code(400).send({ error: "Unknown agent IDs", unknown });
     const provider = getLlmProvider();
