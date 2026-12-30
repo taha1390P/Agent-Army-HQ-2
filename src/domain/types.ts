@@ -52,3 +52,17 @@ export interface CreateMissionInput {
   objective: string;
   agentIds?: string[];
 }
+
+export interface MissionJob {
+  id: string;
+  missionId: string;
+  status: "queued" | "running" | "completed" | "failed";
+  attempts: number;
+  maxAttempts: number;
+  availableAt: string;
+  lockedAt?: string;
+  lockedBy?: string;
+  lastError?: string;
+  createdAt: string;
+  updatedAt: string;
+}
