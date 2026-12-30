@@ -58,6 +58,18 @@ textarea,input,select{width:100%;background:#0b101b;color:var(--text);border:1px
 <div class="footer">AGENT ARMY HQ · COMMAND INTERFACE · External actions remain disabled until explicitly integrated and authorized.</div>
 </main><div class="modal" id="modal"><div class="modalbox"><div class="panelhead"><h2 id="modalTitle">Mission detail</h2><button id="closeModal">Close</button></div><div id="modalContent"></div></div></div>
 <script>
+window.addEventListener('error',function(event){
+  const message='Dashboard JavaScript error: '+(event.message||'Unknown script error')+
+    (event.lineno?' · line '+event.lineno:'');
+  document.addEventListener('DOMContentLoaded',function(){
+    const banner=document.createElement('div');
+    banner.style.cssText='position:sticky;top:0;z-index:9999;padding:12px;background:#5b1720;color:#fff;font:13px system-ui;white-space:pre-wrap';
+    banner.textContent=message;
+    document.body.prepend(banner);
+  },{once:true});
+});
+</script>
+<script>
 const $=id=>document.getElementById(id);let agents=[],missions=[];let refreshBusy=false;
 const token=$('token');try{token.value=sessionStorage.getItem('aahq-token')||''}catch{}
 token.addEventListener('change',()=>{try{sessionStorage.setItem('aahq-token',token.value)}catch{};refreshAll()});
